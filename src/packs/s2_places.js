@@ -381,7 +381,9 @@
       + R(306, 98, 44, 30, '#E3E7EE', { rx: 6 }) + C(328, 112, 7, '#2B3A7A') + C(326, 110, 2, '#fff') + L('M342 98l8-14', '#C9CED8', 2) + A('blink-led', C(351, 82, 3, '#FF453A')),
 
     s2_mars: u => sky(u, '#E9906A', '#FCDDBE') + C(64, 40, 10, '#D8C3A5') + C(104, 26, 5, '#C9B39A')
+      + `<style>@keyframes ${u}rov{0%{transform:translate(430px,0)}100%{transform:translate(-460px,0)}}.${u}rov{animation:${u}rov 23s linear infinite}</style>`
       + A('drift', E(240, 40, 50, 5, '#fff', { opacity: 0.25 }) + E(300, 60, 40, 4, '#fff', { opacity: 0.2 }))
+      + `<g class="${u}rov"><g transform="translate(0 158)"><rect x="-10" y="-8" width="20" height="8" rx="2" fill="#D9DEE6"/><rect x="-4" y="-13" width="10" height="6" rx="1" fill="#2B6F8E"/><circle cx="-7" cy="2" r="3" fill="#2B2B33"/><circle cx="0" cy="2" r="3" fill="#2B2B33"/><circle cx="7" cy="2" r="3" fill="#2B2B33"/></g></g>`
       + P('M0 152V120h34l8-14h46l10 14h30v32ZM250 152v-24l10-12h50l8 12h30l6 10h46v14Z', '#C8673F')
       + P('M0 166q120-16 220-4t180-6v64H0Z', '#D9683F') + J([[30, 196, 12], [180, 208, 8], [360, 188, 14], [250, 212, 6]], r => E(r[0], r[1], r[2], r1(r[2] * 0.5), '#B24E2C'))
       + N(3, i => C(54 + i * 24, 160, 8, '#3A3A44') + C(54 + i * 24, 160, 3, '#8C96A8'))

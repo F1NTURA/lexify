@@ -29,6 +29,7 @@
 
   Object.assign(SCENE_ART, {
     zt_desert: u => sky(u, '#F5B865', '#FFF1D4')
+      + `<style>@keyframes ${u}tw{0%{transform:translate(-60px,0) rotate(0)}100%{transform:translate(470px,0) rotate(1080deg)}}.${u}tw{transform-box:fill-box;transform-origin:center;animation:${u}tw 13s linear infinite}</style>`
       + `<circle class="glow" cx="300" cy="44" r="20" fill="#FFE27A"/><circle cx="300" cy="44" r="30" fill="#FFE27A" opacity=".25"/>`
       + cloud(110, 34, .7, 1, '#FFF6E6')
       /* дальние дома */
@@ -50,11 +51,15 @@
       /* земля */
       + `<rect y="168" width="400" height="52" fill="#E9C487"/><path d="M0 168h400" stroke="#D4A86A" stroke-width="3"/><path d="M40 190q30-6 60 0M290 196q40-7 80 0M150 210q50-5 100 0" fill="none" stroke="#D6AD70" stroke-width="2.5" stroke-linecap="round"/>`
       + crate(14, 146, 1) + crate(40, 152, .78) + crate(22, 124, .8) + crate(340, 146, 1) + crate(318, 154, .7)
+      /* перекати-поле */
+      + `<g class="${u}tw"><g transform="translate(0 198)" stroke="#A67C3A" stroke-width="1.6" fill="none"><circle r="10" stroke="#B88A45"/><path d="M-10 0h20M0-10v20M-7-7l14 14M7-7l-14 14"/></g></g>`
       /* песок в воздухе */
       + [0, 1].map(k => `<g class="drift${k ? ' d2' : ''}" opacity=".55">${rep(9, i => `<circle cx="${r1(20 + rn(i, k + 1) * 360)}" cy="${r1(60 + rn(i, k + 5) * 100)}" r="${r1(1 + rn(i, k + 9) * 1.4)}" fill="#C9944E"/>`)}</g>`).join(''),
 
     zt_port: u => sky(u, '#7DB8E6', '#FFE2C2')
+      + `<style>@keyframes ${u}boat{0%{transform:translate(-80px,0)}100%{transform:translate(460px,0)}}.${u}boat{animation:${u}boat 27s linear infinite}</style>`
       + cloud(80, 36, .8) + cloud(250, 26, .65, 1)
+      + `<g class="${u}boat"><g transform="translate(0 150)"><path d="M-16 6h32l-5 8h-22Z" fill="#2B2B33"/><rect x="-10" y="-6" width="20" height="10" fill="#D2463A"/><path d="M0 6V-16l12 12Z" fill="#F4F4F4"/></g></g>`
       /* маяк вдали */
       + `<path d="M336 132l4-46h10l4 46Z" fill="#F4F4F4"/><path d="M337 118h16M338 104h14" stroke="#E04848" stroke-width="5"/><rect x="338" y="78" width="14" height="9" fill="#3D4A5C"/><path d="M336 78l9-7 9 7Z" fill="#E04848"/><circle class="pulse" cx="345" cy="83" r="7" fill="#FFE27A" opacity=".85"/>`
       /* море */
@@ -76,6 +81,7 @@
       + `<g class="drift d2"><path d="M150 62q6-7 12 0q6-7 12 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="162" cy="63" r="2" fill="#fff"/></g><g class="drift"><path d="M196 44q4-5 8 0q4-5 8 0" fill="none" stroke="#F4F8FC" stroke-width="2" stroke-linecap="round"/></g>`,
 
     zt_snowbase: u => sky(u, '#9FC0DE', '#E9F1F8')
+      + cloud(70, 28, .7, 0, '#F2F7FC') + cloud(300, 22, .6, 1, '#F2F7FC')
       + `<path d="M-10 120 40 74l30 26 46-48 52 60 40-30 50 38H-10Z" fill="#C3D3E4"/><path d="M106 52l-14 16 10-2 8 6 6-8 6 2Z" fill="#fff"/><path d="M200 82l-10 9 8-1 6 4 6-4 6 1Z" fill="#fff"/>`
       + `<path d="M230 120l60-56 50 40 70-34v50Z" fill="#B3C6DA"/><path d="M290 64l-14 13 9-2 6 5 6-4 7 2Z" fill="#fff"/>`
       + pine(48, 150, .55, 1) + pine(232, 128, .4, 1)

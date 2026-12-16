@@ -309,36 +309,57 @@ const sky = (u, a, b, extra) => `<defs><linearGradient id="${u}s" x1="0" y1="0" 
 
 const SCENE_ART = {
   meadow: u => sky(u, '#8FD3FF', '#E3F6FF')
-    + `<circle cx="336" cy="44" r="24" fill="#FFE27A"/><g fill="#fff" opacity=".92"><ellipse cx="76" cy="52" rx="34" ry="12"/><ellipse cx="100" cy="43" rx="22" ry="12"/><ellipse cx="250" cy="78" rx="28" ry="9"/></g>`
+    + `<style>@keyframes ${u}bird{0%{transform:translate(430px,0)}100%{transform:translate(-470px,-14px)}}.${u}bird{animation:${u}bird 17s linear infinite}@keyframes ${u}ball{0%{transform:translate(-60px,0) rotate(0)}100%{transform:translate(470px,0) rotate(900deg)}}.${u}ball{transform-box:fill-box;transform-origin:center;animation:${u}ball 12s linear infinite}</style>`
+    + `<circle class="glow" cx="336" cy="44" r="24" fill="#FFE27A"/><g class="drift" fill="#fff" opacity=".92"><ellipse cx="76" cy="52" rx="34" ry="12"/><ellipse cx="100" cy="43" rx="22" ry="12"/></g><g class="drift d2" fill="#fff" opacity=".92"><ellipse cx="250" cy="78" rx="28" ry="9"/></g>`
+    + `<g class="${u}bird"><path d="M60 58q6-7 12 0q6-7 12 0" fill="none" stroke="#5A6B80" stroke-width="2.4" stroke-linecap="round"/></g>`
     + `<path d="M0 150q100-50 220-8t180-14v92H0Z" fill="#9BE07F"/><path d="M0 172q120-26 240-8t160-6v62H0Z" fill="#6FCF60"/>`
-    + [[36, 190, '#fff'], [70, 204, '#FFD60A'], [330, 196, '#FF7AB6'], [366, 208, '#fff'], [300, 210, '#FFD60A']].map(f => `<circle cx="${f[0]}" cy="${f[1]}" r="4" fill="${f[2]}"/>`).join(''),
-  classroom: () => `<rect width="400" height="220" fill="#F3E3C3"/><rect x="46" y="22" width="308" height="112" rx="8" fill="#2F6B4F" stroke="#9A6A3C" stroke-width="8"/>`
+    + [[36, 190, '#fff'], [70, 204, '#FFD60A'], [330, 196, '#FF7AB6'], [366, 208, '#fff'], [300, 210, '#FFD60A']].map(f => `<circle cx="${f[0]}" cy="${f[1]}" r="4" fill="${f[2]}"/>`).join('')
+    + `<g class="${u}ball"><circle cx="0" cy="200" r="8" fill="#FF5A5F"/><path d="M-8 200h16M0 192v16" stroke="#fff" stroke-width="1.6"/></g>`
+    + `<g class="floaty"><g transform="translate(150 94)"><g class="flap" style="transform-origin:0px 0px"><ellipse cx="-5" cy="0" rx="5" ry="7" fill="#FF7AB6"/><ellipse cx="5" cy="0" rx="5" ry="7" fill="#B79CFF"/></g><circle r="1.6" fill="#2B2B33"/></g></g>`,
+  classroom: u => `<rect width="400" height="220" fill="#F3E3C3"/>`
+    + `<style>@keyframes ${u}pp{0%{transform:translate(-70px,8px)}50%{transform:translate(200px,-6px)}100%{transform:translate(470px,10px)}}.${u}pp{animation:${u}pp 15s ease-in-out infinite}</style>`
+    + `<rect x="46" y="22" width="308" height="112" rx="8" fill="#2F6B4F" stroke="#9A6A3C" stroke-width="8"/>`
     + `<text x="68" y="76" font-family="Nunito, ui-rounded, system-ui, sans-serif" font-weight="800" font-size="34" fill="#fff" opacity=".85">Aa Bb Cc</text><path d="M68 98h120M68 112h78" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/><path d="M270 60l14 30 26-48" fill="none" stroke="#FFE27A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`
-    + `<rect x="150" y="134" width="60" height="6" rx="3" fill="#9A6A3C"/><rect y="166" width="400" height="54" fill="#C88F5C"/><path d="M0 166h400" stroke="#A87242" stroke-width="3"/><path d="M60 166l-24 54M150 166l-12 54M250 166l12 54M340 166l24 54" stroke="#B37E4C" stroke-width="2"/>`,
+    + `<rect x="150" y="134" width="60" height="6" rx="3" fill="#9A6A3C"/><rect y="166" width="400" height="54" fill="#C88F5C"/><path d="M0 166h400" stroke="#A87242" stroke-width="3"/><path d="M60 166l-24 54M150 166l-12 54M250 166l12 54M340 166l24 54" stroke="#B37E4C" stroke-width="2"/>`
+    + `<g class="${u}pp"><g transform="translate(0 44)"><path d="M0 0 30 7-18 12 6-7Z" fill="#FAF4E6" stroke="#C9B48A" stroke-width="1"/><path d="M6-7 12 6" stroke="#C9B48A" stroke-width="1"/></g></g>`,
   beach: u => sky(u, '#7FD4FF', '#E9F9FF')
-    + `<circle cx="70" cy="48" r="26" fill="#FFE27A"/><rect y="118" width="400" height="60" fill="#35B7E8"/><path d="M0 132q25-6 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0M20 150q25-6 50 0t50 0 50 0 50 0 50 0 50 0 50 0" fill="none" stroke="#fff" stroke-width="2.5" opacity=".5"/>`
+    + `<style>@keyframes ${u}gull{0%{transform:translate(-60px,0)}100%{transform:translate(470px,-12px)}}.${u}gull{animation:${u}gull 15s linear infinite}@keyframes ${u}boat{0%{transform:translate(-80px,0)}100%{transform:translate(460px,0)}}.${u}boat{animation:${u}boat 24s linear infinite}</style>`
+    + `<circle class="glow" cx="70" cy="48" r="26" fill="#FFE27A"/><rect y="118" width="400" height="60" fill="#35B7E8"/><g class="waves"><path d="M0 132q25-6 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0M20 150q25-6 50 0t50 0 50 0 50 0 50 0 50 0 50 0" fill="none" stroke="#fff" stroke-width="2.5" opacity=".5"/></g>`
+    + `<g class="${u}gull"><path d="M60 42q7-8 14 0q7-8 14 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></g>`
+    + `<g class="${u}boat"><g transform="translate(0 150)"><path d="M-14 8h28l-5 8h-18Z" fill="#E5383B"/><path d="M0 8V-14l14 20Z" fill="#fff"/><path d="M0 8V-10l-10 18Z" fill="#F2F6FA"/><path d="M0 8V-16" stroke="#6B4423" stroke-width="2"/></g></g>`
     + `<path d="M0 170q200-22 400 0v50H0Z" fill="#FFE1A6"/><path d="M344 176c-4-40 2-70 12-96" fill="none" stroke="#9A6A3C" stroke-width="8" stroke-linecap="round"/>`
-    + `<g fill="#3FB56A"><ellipse cx="330" cy="76" rx="30" ry="9" transform="rotate(-24 330 76)"/><ellipse cx="382" cy="78" rx="30" ry="9" transform="rotate(24 382 78)"/><ellipse cx="350" cy="62" rx="26" ry="8" transform="rotate(-70 350 62)"/><ellipse cx="372" cy="60" rx="28" ry="8" transform="rotate(-116 372 60)"/></g>`,
+    + `<g class="wobble" fill="#3FB56A"><ellipse cx="330" cy="76" rx="30" ry="9" transform="rotate(-24 330 76)"/><ellipse cx="382" cy="78" rx="30" ry="9" transform="rotate(24 382 78)"/><ellipse cx="350" cy="62" rx="26" ry="8" transform="rotate(-70 350 62)"/><ellipse cx="372" cy="60" rx="28" ry="8" transform="rotate(-116 372 60)"/></g>`,
   snow: u => sky(u, '#BCD9FF', '#F3F9FF')
     + `<path d="M0 150q110-46 220-10t180-12v92H0Z" fill="#E6F0FF"/><path d="M0 174q140-22 260-6t140-8v60H0Z" fill="#fff"/>`
     + [[54, 150, 1.15], [344, 146, 1], [300, 160, .7]].map(p => `<g transform="translate(${p[0]} ${p[1]}) scale(${p[2]})"><path d="M0-58 22-16H-22Z" fill="#2E7D5B"/><path d="M0-36 28 8H-28Z" fill="#2E7D5B"/><rect x="-4" y="8" width="8" height="12" fill="#7A4A22"/><path d="M0-58 9-40H-9Z" fill="#fff"/></g>`).join('')
     + `<g class="snowfall" fill="#fff">` + [[30, 30], [90, 70], [150, 24], [210, 90], [262, 40], [320, 76], [372, 28], [120, 120], [236, 136], [60, 110]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="2.6"/>`).join('') + `</g>`,
   sunset: u => sky(u, '#FF6B6B', '#FFD9A0', '<stop offset=".55" stop-color="#FFA36B"/>')
-    + `<circle cx="200" cy="150" r="52" fill="#FFF1C9" opacity=".9"/><path d="M0 160q120-40 230-10t170-18v88H0Z" fill="#D9773F"/><path d="M0 178q150-24 270-6t130-8v56H0Z" fill="#B5562B"/>`
+    + `<style>@keyframes ${u}bird{0%{transform:translate(430px,0)}100%{transform:translate(-470px,20px)}}.${u}bird{animation:${u}bird 20s linear infinite}</style>`
+    + `<circle class="glow" cx="200" cy="150" r="52" fill="#FFF1C9" opacity=".9"/><path d="M0 160q120-40 230-10t170-18v88H0Z" fill="#D9773F"/><path d="M0 178q150-24 270-6t130-8v56H0Z" fill="#B5562B"/>`
+    + `<g class="${u}bird" stroke="#5B2E1A" stroke-width="2" fill="none" stroke-linecap="round"><path d="M40 60q5-6 10 0q5-6 10 0"/><path d="M78 72q4-5 8 0q4-5 8 0"/><path d="M120 54q5-6 10 0q5-6 10 0"/></g>`
     + [[52, 170, 1], [350, 164, .85]].map(p => `<g transform="translate(${p[0]} ${p[1]}) scale(${p[2]})" fill="none" stroke="#5B2E1A" stroke-width="11" stroke-linecap="round"><path d="M0 8v-52"/><path d="M0-14h-14v-14M0-22h14v-12"/></g>`).join(''),
   city: u => sky(u, '#141B3C', '#3F2F73')
+    + `<style>@keyframes ${u}car{from{transform:translateX(-150px)}to{transform:translateX(470px)}}.${u}car{animation:${u}car 10s linear infinite}@keyframes ${u}pln{from{transform:translate(460px,0)}to{transform:translate(-520px,0)}}.${u}pln{animation:${u}pln 19s linear infinite}</style>`
     + `<circle cx="324" cy="44" r="20" fill="#FFF1C9"/><circle cx="316" cy="40" r="18" fill="#1B2148" opacity=".55"/>`
+    + `<g class="${u}pln"><path d="M60 40l22-5-5 5 5 5Z" fill="#C3CBDD"/><circle class="blink-led" cx="60" cy="40" r="2" fill="#FF453A"/></g>`
     + [[40, 30], [96, 62], [150, 26], [220, 50], [270, 20], [372, 84], [16, 86]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.6" fill="#fff" opacity=".8"/>`).join('')
     + [[0, 96, 56], [50, 70, 48], [104, 110, 44], [152, 58, 60], [216, 100, 50], [270, 76, 56], [330, 104, 70]].map((b, i) => `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${180 - b[1]}" fill="${i % 2 ? '#0F1433' : '#171D45'}"/>` + [0, 1, 2].map(r => [0, 1, 2].map(k => ((i + r + k) % 3 ? `<rect x="${b[0] + 8 + k * 14}" y="${b[1] + 10 + r * 18}" width="7" height="9" rx="1.5" fill="#FFE27A" opacity=".85"/>` : '')).join('')).join('')).join('')
-    + `<rect y="172" width="400" height="48" fill="#1B1F3F"/><path d="M0 196h400" stroke="#FFE27A" stroke-width="3" stroke-dasharray="22 18" opacity=".5"/>`,
+    + `<rect y="172" width="400" height="48" fill="#1B1F3F"/><path d="M0 196h400" stroke="#FFE27A" stroke-width="3" stroke-dasharray="22 18" opacity=".5"/>`
+    + `<g class="${u}car"><g transform="translate(0 186)"><path d="M-26 0q4-13 12-14h22q10 1 14 14Z" fill="#E5383B"/><rect x="-26" y="-2" width="54" height="10" rx="3" fill="#C72C2F"/><circle cx="-15" cy="9" r="5" fill="#2B2B33"/><circle cx="17" cy="9" r="5" fill="#2B2B33"/><ellipse cx="34" cy="1" rx="10" ry="4" fill="#FFF1A8" opacity=".75"/><rect x="26" y="-3" width="5" height="5" rx="1.5" fill="#FFF1C9"/></g></g>`,
   sea: u => sky(u, '#2BC0E4', '#0B5C9E')
+    + `<style>@keyframes ${u}fish{from{transform:translateX(440px)}to{transform:translateX(-470px)}}.${u}fish{animation:${u}fish 13s linear infinite}@keyframes ${u}gull{0%{transform:translate(-60px,0)}100%{transform:translate(470px,-10px)}}.${u}gull{animation:${u}gull 16s linear infinite}</style>`
     + `<path d="M60 0 20 170h60L110 0ZM230 0l-30 170h70L290 0Z" fill="#fff" opacity=".08"/>`
     + `<g class="bubbles" fill="none" stroke="#fff" stroke-width="2" opacity=".7"><circle cx="50" cy="120" r="6"/><circle cx="66" cy="84" r="4"/><circle cx="344" cy="100" r="7"/><circle cx="326" cy="60" r="4"/><circle cx="200" cy="40" r="5"/></g>`
+    + `<g class="${u}fish"><g transform="translate(0 100)"><path d="M0 0q16-13 34 0-16 13-34 0Z" fill="#7CF5FF"/><path d="M34 0l12-9v18Z" fill="#43D3F0"/><circle cx="9" cy="-2" r="2" fill="#13324A"/></g></g>`
+    + `<g class="${u}gull"><path d="M60 46q7-8 14 0q7-8 14 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></g>`
     + `<g transform="translate(300 128)"><path d="M0 0q16-14 34 0-18 14-34 0Z" fill="#FFB45C"/><path d="M34 0l12-9v18Z" fill="#FF8A3D"/><circle cx="9" cy="-2" r="2" fill="#2B2B33"/></g>`
     + `<path d="M0 176q200-18 400 0v44H0Z" fill="#EAD9A6"/><path d="M30 178c-10-22 10-34 0-60M46 180c8-20-8-30 2-52M362 178c10-24-10-36 0-64M378 180c-8-18 8-30-2-48" fill="none" stroke="#2FAE74" stroke-width="7" stroke-linecap="round"/>`,
   space: u => sky(u, '#090A22', '#2C1C63')
+    + `<style>@keyframes ${u}cmt{0%,86%{transform:translate(0,0);opacity:0}88%{opacity:1}100%{transform:translate(-500px,210px);opacity:0}}.${u}cmt{animation:${u}cmt 15s linear infinite}</style>`
     + [[24, 30], [70, 80], [110, 22], [160, 60], [210, 26], [250, 96], [300, 40], [352, 70], [384, 20], [40, 130], [330, 124], [190, 118]].map((p, i) => `<circle class="${i % 3 ? '' : 'twinkle'}" cx="${p[0]}" cy="${p[1]}" r="${i % 2 ? 1.4 : 2.2}" fill="#fff"/>`).join('')
-    + `<g transform="translate(316 58)"><ellipse rx="44" ry="10" fill="none" stroke="#FFD9A0" stroke-width="4" transform="rotate(-18)"/><circle r="24" fill="#FF9F6B"/><path d="M-22-6q22 10 44-2" fill="none" stroke="#E3743F" stroke-width="5" opacity=".7"/></g><circle cx="64" cy="52" r="12" fill="#B5EAD7"/>`
+    + `<g transform="translate(316 58)"><g class="spin"><ellipse rx="44" ry="10" fill="none" stroke="#FFD9A0" stroke-width="4" transform="rotate(-18)"/></g><circle r="24" fill="#FF9F6B"/><path d="M-22-6q22 10 44-2" fill="none" stroke="#E3743F" stroke-width="5" opacity=".7"/></g><circle cx="64" cy="52" r="12" fill="#B5EAD7"/>`
+    + `<path class="shoot" d="M300 40l-16 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`
+    + `<g class="${u}cmt"><g transform="translate(410 14)"><path d="M0 0 40-12M2 6 46 2" stroke="#8FD8FF" stroke-width="2.5" stroke-linecap="round" opacity=".7"/><circle r="8" fill="#8FD8FF" opacity=".35"/><circle r="4.5" fill="#EAF6FF"/></g></g>`
     + `<path d="M0 174q200-26 400 0v46H0Z" fill="#8E93A8"/><g fill="#757A90"><ellipse cx="60" cy="198" rx="22" ry="7"/><ellipse cx="330" cy="194" rx="28" ry="8"/><ellipse cx="200" cy="208" rx="16" ry="5"/></g>`,
 };
 

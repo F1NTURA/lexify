@@ -214,22 +214,27 @@
         + `<g transform="translate(198 238)"><ellipse cx="0" cy="22" rx="18" ry="4" fill="#000" opacity=".12"/><path d="M-13 10C-15-4-6-10 2-10 11-10 15-3 15 8l-2 12h-8l-1-8h-9l-1 8h-7Z" fill="#F3F0EA"/><path d="M-1-10C7-10 15-3 15 8l-2 10h-9l-1-6h-6Z" fill="#8A5E3A"/><ellipse cx="-14" cy="0" rx="5" ry="10" fill="#5A3A22"/><circle cx="3" cy="-6" r="4.5" fill="#5A3A22"/><circle cx="1" cy="0" r="1.6" fill="#2B2B33"/><ellipse cx="-3" cy="4" rx="2" ry="1.4" fill="#2B2B33"/></g>`,
     },
 
-    /* тёмный капитан: синий костюм, красный плащ, светлые волосы с пробором,
-       уверенная ухмылка, своя эмблема (молния в круге), голубые глаза */
+    /* тёмный капитан: сплошной тёмно-синий костюм, плащ-флаг США за спиной,
+       красные перчатки, золотой пояс и эполеты, красные светящиеся глаза,
+       светлые волосы с пробором, уверенная ухмылка */
     zl_darkcap: {
-      body: '#2E5BC2', dark: '#1F4299', belly: null, cheek: null, eye: '#3D7BFF', noMouth: true,
+      body: '#243A78', dark: '#18264C', belly: null, cheek: null, eye: '#FF2D2D', noMouth: true,
       head: () => skin('#E8C49E'),
       ears: (c, hat) => mir(`<circle cx="58" cy="104" r="11" fill="#E8C49E"/>`)
         + (hat ? '' : `<path d="M58 64C56 24 182 24 180 64 158 46 142 52 120 50 98 52 82 46 58 64Z" fill="#F0CE6E"/><path d="M110 50C116 38 134 36 150 44 136 44 126 48 122 54Z" fill="#D9B34A"/><path d="M122 30 116 52" stroke="#D9B34A" stroke-width="2.5" stroke-linecap="round"/>`),
-      mask: () => brows('#8A6A2E', 86, 3, 16),
+      mask: () => brows('#8A6A2E', 86, 3, 16) + mir(`<circle cx="98" cy="100" r="12" fill="#FF2D2D" opacity=".22"/>`),
       nose: () => `<ellipse cx="120" cy="109" rx="4" ry="3.2" fill="#DBA87C"/>`
         + `<path d="M108 118q13 10 26 -1" fill="none" stroke="#7A2E3A" stroke-width="3.6" stroke-linecap="round"/>`,
-      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="${STAR}" transform="translate(120 182) scale(2.6)" fill="#fff"/><rect x="70" y="206" width="100" height="24" fill="#D7283B"/><rect x="70" y="214" width="100" height="5" fill="#fff"/></g>`,
+      torso: (c, u) => `<g clip-path="url(#${u}b)"><rect x="70" y="200" width="100" height="15" fill="#E8B23C"/><rect x="109" y="198" width="22" height="19" rx="3" fill="#F6CC54" stroke="#C98A1C" stroke-width="2"/>`
+        + `<g fill="#F6CC54" stroke="#C98A1C" stroke-width="1.5" stroke-linejoin="round"><path d="M72 146h28l-4 20H76Z"/><path d="M140 146h28l-4 20h-20Z"/></g>`
+        + `<g fill="#C98A1C"><circle cx="80" cy="168" r="2"/><circle cx="90" cy="169" r="2"/><circle cx="150" cy="169" r="2"/><circle cx="160" cy="168" r="2"/></g></g>`,
       back: () => {
         const cape = 'M88 150C44 196 42 240 50 268c24-10 116-10 140 0 8-28 6-72-38-118Z';
         const stripes = Array.from({ length: 13 }, (_, i) => i % 2 === 0 ? `<rect x="38" y="${(150 + i * 9.1).toFixed(1)}" width="166" height="9.2" fill="#D7283B"/>` : '').join('');
         const stars = [0, 1, 2].flatMap(b => [0, 1, 2].map(a => `<circle cx="${56 + a * 18}" cy="${162 + b * 15}" r="2.1" fill="#fff"/>`)).join('');
-        return `<clipPath id="zldcC"><path d="${cape}"/></clipPath><g clip-path="url(#zldcC)"><rect x="38" y="150" width="166" height="124" fill="#F4F6FA"/>${stripes}<rect x="38" y="150" width="78" height="60" fill="#2B4A8F"/>${stars}</g><path d="${cape}" fill="none" stroke="#B0B6C2" stroke-width="2" opacity=".5"/>`;
+        const flag = `<clipPath id="zldcC"><path d="${cape}"/></clipPath><g clip-path="url(#zldcC)"><rect x="38" y="150" width="166" height="124" fill="#F4F6FA"/>${stripes}<rect x="38" y="150" width="78" height="60" fill="#2B4A8F"/>${stars}</g><path d="${cape}" fill="none" stroke="#B0B6C2" stroke-width="2" opacity=".5"/>`;
+        const gloves = mir(`<ellipse cx="61" cy="206" rx="13" ry="14" fill="#E5383B"/><ellipse cx="61" cy="197" rx="13" ry="7" fill="#C2282C"/><path d="M48 203q-6 1-6 7t6 7" fill="none" stroke="#E5383B" stroke-width="6" stroke-linecap="round"/>`);
+        return flag + gloves;
       },
     },
 

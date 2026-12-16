@@ -202,15 +202,22 @@ const pine = (x, y, s, snow) => `<g transform="translate(${x} ${y}) scale(${s})"
 
 Object.assign(SCENE_ART, {
   forest: u => sky(u, '#BFE8C8', '#ECF9E6')
+    + `<style>@keyframes ${u}bird{0%{transform:translate(-60px,0)}100%{transform:translate(470px,-18px)}}.${u}bird{animation:${u}bird 18s linear infinite}</style>`
     + [[34, 1.15], [100, .85], [304, 1], [368, 1.2]].map(t => `<g transform="translate(${t[0]} 170) scale(${t[1]})"><rect x="-7" y="-70" width="14" height="74" fill="#7A4A22"/><circle cx="0" cy="-86" r="34" fill="#3FA35B"/><circle cx="-22" cy="-66" r="22" fill="#49B567"/><circle cx="22" cy="-64" r="22" fill="#358F4E"/></g>`).join('')
+    + `<g class="${u}bird"><path d="M40 46q6-7 12 0q6-7 12 0" fill="none" stroke="#4A5A40" stroke-width="2.4" stroke-linecap="round"/></g>`
+    + `<g class="floaty"><g transform="translate(300 58)"><g class="flap" style="transform-origin:0px 0px"><ellipse cx="-5" cy="0" rx="5" ry="7" fill="#FFD60A"/><ellipse cx="5" cy="0" rx="5" ry="7" fill="#FF7AB6"/></g><circle r="1.5" fill="#2B2B33"/></g></g>`
     + `<path d="M0 168q200-16 400 0v52H0Z" fill="#5DBB63"/><path d="M0 188q200-12 400 0v32H0Z" fill="#4AA552"/>`
     + [[72, 198], [338, 204], [260, 200]].map(m => `<g transform="translate(${m[0]} ${m[1]})"><rect x="-3" y="-6" width="6" height="10" rx="2" fill="#fff"/><path d="M-10-6a10 9 0 0 1 20 0Z" fill="#E5383B"/><circle cx="-3" cy="-10" r="1.6" fill="#fff"/><circle cx="4" cy="-9" r="1.4" fill="#fff"/></g>`).join(''),
   mountains: u => sky(u, '#7EC8FF', '#E8F6FF')
+    + `<style>@keyframes ${u}eagle{0%{transform:translate(430px,0)}100%{transform:translate(-470px,24px)}}.${u}eagle{animation:${u}eagle 21s linear infinite}</style>`
     + `<path d="M-20 178 90 60l60 70 50-56 120 104Z" fill="#8FA6C4"/><path d="M90 60l24 28-14-4-10 12-12-10-12 6Z" fill="#fff"/><path d="M200 74l22 22-12-2-10 10-12-10-8 4Z" fill="#fff"/><path d="M180 178 300 84l120 94Z" fill="#7B93B5"/><path d="M300 84l26 20-14-2-10 10-12-8-14 6Z" fill="#fff"/>`
-    + `<g fill="#fff" opacity=".9"><ellipse cx="60" cy="40" rx="30" ry="10"/><ellipse cx="340" cy="34" rx="26" ry="9"/></g>`
+    + `<g class="drift" fill="#fff" opacity=".9"><ellipse cx="60" cy="40" rx="30" ry="10"/></g><g class="drift d2" fill="#fff" opacity=".9"><ellipse cx="340" cy="34" rx="26" ry="9"/></g>`
+    + `<g class="${u}eagle"><path d="M60 54q10-9 18 0q10-9 18 0" fill="none" stroke="#4A4038" stroke-width="3" stroke-linecap="round"/></g>`
     + `<path d="M0 170q200-18 400 0v50H0Z" fill="#7ED07A"/>` + pine(40, 168, .8) + pine(366, 172, .95) + pine(330, 166, .6),
   sakura: u => sky(u, '#FFD6E7', '#FFF4F9')
+    + `<style>@keyframes ${u}bird{0%{transform:translate(430px,0)}100%{transform:translate(-470px,16px)}}.${u}bird{animation:${u}bird 19s linear infinite}</style>`
     + `<circle cx="332" cy="50" r="26" fill="#fff" opacity=".85"/>`
+    + `<g class="${u}bird"><path d="M200 44q6-7 12 0q6-7 12 0" fill="none" stroke="#B07089" stroke-width="2.4" stroke-linecap="round"/></g>`
     + `<path d="M60 178c-4-50 4-80 24-106M72 122c-20-10-34-8-48-20M80 98c16-14 20-26 40-30" fill="none" stroke="#6B4423" stroke-width="9" stroke-linecap="round"/>`
     + [[24, 96, 20, '#FF9EC4'], [60, 64, 26, '#FFB8D4'], [100, 54, 24, '#FF9EC4'], [128, 64, 18, '#FFB8D4'], [40, 74, 18, '#FFC9DF'], [86, 84, 16, '#FF8DBB']].map(b => `<circle cx="${b[0]}" cy="${b[1]}" r="${b[2]}" fill="${b[3]}"/>`).join('')
     + `<path d="M0 172q200-20 400 0v48H0Z" fill="#B9E4A0"/>`
@@ -218,6 +225,8 @@ Object.assign(SCENE_ART, {
   newyear: u => sky(u, '#0F1B4D', '#3A4FA0')
     + [[30, 30], [84, 60], [150, 24], [214, 50], [260, 22], [20, 96], [190, 100]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.7" fill="#fff" opacity=".85"/>`).join('')
     + `<circle cx="70" cy="46" r="18" fill="#FFF1C9"/>`
+    + `<g class="pulse" transform="translate(150 54)" stroke="#FFD60A" stroke-width="2" stroke-linecap="round">` + Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5; return `<path d="M0 0L${Math.round(16 * Math.cos(a))} ${Math.round(16 * Math.sin(a))}"/>`; }).join('') + `</g>`
+    + `<g class="pulse d2" transform="translate(300 40)" stroke="#5EF2FF" stroke-width="2" stroke-linecap="round">` + Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5; return `<path d="M0 0L${Math.round(13 * Math.cos(a))} ${Math.round(13 * Math.sin(a))}"/>`; }).join('') + `</g>`
     + `<path d="M0 172q200-24 400 0v48H0Z" fill="#fff"/>`
     + `<g transform="translate(322 174)"><rect x="-6" y="-8" width="12" height="14" fill="#7A4A22"/><path d="M0-62 54-6H-54Z" fill="#1F8A54"/><path d="M0-94 44-38H-44Z" fill="#1F8A54"/><path d="M0-124 34-70H-34Z" fill="#1F8A54"/><path d="${STAR}" transform="translate(0 -126) scale(1.8)" fill="#FFD60A"/>`
     + [[-14, -86, '#FF453A'], [12, -72, '#FFD60A'], [-24, -50, '#5EF2FF'], [6, -44, '#FF7AB6'], [28, -22, '#FF453A'], [-34, -20, '#FFD60A'], [-6, -24, '#30D158']].map((o, i) => `<circle class="${i % 2 ? 'twinkle' : 'twinkle d2'}" cx="${o[0]}" cy="${o[1]}" r="5" fill="${o[2]}"/>`).join('') + `</g>`
@@ -225,22 +234,25 @@ Object.assign(SCENE_ART, {
     + `<g class="snowfall" fill="#fff">` + [[40, 20], [110, 80], [170, 40], [230, 110], [280, 60], [360, 30], [140, 130]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="2.6"/>`).join('') + `</g>`,
   castle: u => sky(u, '#6C5CE7', '#FFC9A8', '<stop offset=".6" stop-color="#C78BD8"/>')
     + [[40, 30], [96, 54], [330, 26], [372, 70]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.8" fill="#fff" opacity=".8"/>`).join('')
+    + `<path class="shoot" d="M320 30l-18 8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`
     + `<g fill="#3B2F6B"><rect x="150" y="84" width="100" height="96"/><rect x="130" y="62" width="34" height="118"/><rect x="236" y="62" width="34" height="118"/><path d="M126 62l21-30 21 30ZM232 62l21-30 21 30Z"/><rect x="186" y="52" width="28" height="40"/><path d="M182 52l18-26 18 26Z"/><path d="M164 84h10v-8h10v8h32v-8h10v8h10v8h-72Z"/></g>`
     + `<g fill="#FFE27A"><rect x="142" y="90" width="10" height="14" rx="5"/><rect x="248" y="90" width="10" height="14" rx="5"/><rect x="195" y="62" width="10" height="14" rx="5"/><rect x="170" y="110" width="10" height="14" rx="5"/><rect x="220" y="110" width="10" height="14" rx="5"/></g>`
     + `<path d="M188 180v-28a12 12 0 0 1 24 0v28Z" fill="#241B47"/><path d="M147 32V16l14 5-14 5M253 32V16l14 5-14 5M200 26V10l14 5-14 5" fill="#FF453A" stroke="#3B2F6B" stroke-width="2"/>`
     + `<path d="M0 174q200-22 400 0v46H0Z" fill="#4E9A62"/>`,
   volcano: u => sky(u, '#3A1420', '#FF8A4C', '<stop offset=".7" stop-color="#C2382E"/>')
-    + `<g fill="#6B5560" opacity=".7"><circle cx="196" cy="34" r="16"/><circle cx="216" cy="18" r="12"/><circle cx="180" cy="14" r="10"/></g>`
+    + `<g class="drift" fill="#6B5560" opacity=".7"><circle cx="196" cy="34" r="16"/><circle cx="216" cy="18" r="12"/><circle cx="180" cy="14" r="10"/></g>`
     + `<path d="M90 182 170 70h60l80 112Z" fill="#4A2A2A"/><path d="M170 70h60l-8 14-12-6-10 10-10-8-12 6Z" fill="#FF9F0A"/><path d="M196 78c-4 30 6 50-4 82M210 82c6 24-2 40 6 66" fill="none" stroke="#FF6A00" stroke-width="5" stroke-linecap="round"/>`
+    + `<g class="bubbles" fill="#FF9F0A"><circle cx="190" cy="62" r="2.6"/><circle cx="204" cy="54" r="2"/><circle cx="214" cy="64" r="1.8"/><circle cx="198" cy="48" r="1.6"/></g>`
     + `<circle class="twinkle" cx="184" cy="54" r="5" fill="#FFD23F"/><circle class="twinkle d2" cx="214" cy="48" r="4" fill="#FF9F0A"/>`
     + `<path d="M0 176q200-16 400 0v44H0Z" fill="#2E1A1A"/><path d="M40 202q30-8 60 0M260 206q40-10 80 0" stroke="#FF6A00" stroke-width="4" fill="none" stroke-linecap="round"/>`,
   candy: u => sky(u, '#FFC8E6', '#FFF1D6')
-    + `<g opacity=".95"><ellipse cx="80" cy="46" rx="36" ry="13" fill="#fff"/><ellipse cx="104" cy="38" rx="22" ry="12" fill="#FFE3F1"/><ellipse cx="310" cy="60" rx="30" ry="10" fill="#fff"/></g>`
+    + `<g class="drift" opacity=".95"><ellipse cx="80" cy="46" rx="36" ry="13" fill="#fff"/><ellipse cx="104" cy="38" rx="22" ry="12" fill="#FFE3F1"/></g><g class="drift d2" opacity=".95"><ellipse cx="310" cy="60" rx="30" ry="10" fill="#fff"/></g>`
+    + `<g class="floaty"><path d="${HEART}" transform="translate(140 72) scale(.5)" fill="#FF7AB6"/></g><g class="floaty" style="animation-delay:-1.1s"><path d="${HEART}" transform="translate(286 92) scale(.4)" fill="#FF5A5F"/></g>`
     + `<path d="M0 156q110-44 220-6t180-16v86H0Z" fill="#FF9EC4"/><path d="M0 178q130-24 250-6t150-8v56H0Z" fill="#B5EAD7"/>`
     + [[52, 150, 1.1, '#FF453A'], [348, 144, 1.25, '#7C5CFF'], [300, 160, .8, '#FF9F0A']].map(l => `<g transform="translate(${l[0]} ${l[1]}) scale(${l[2]})"><rect x="-2.5" y="-8" width="5" height="44" rx="2" fill="#fff"/><circle cy="-26" r="20" fill="${l[3]}"/><path d="M-12-26a12 12 0 1 0 12-12a6.500 6.500 0 1 0 0 13" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></g>`).join('')
     + [[120, 196, '#FFD60A'], [210, 206, '#FF7AB6'], [170, 190, '#5EC8FF'], [260, 198, '#fff']].map(d => `<circle cx="${d[0]}" cy="${d[1]}" r="5" fill="${d[2]}"/>`).join(''),
   concert: () => `<rect width="400" height="220" fill="#1A1033"/>`
-    + `<path d="M60 0 16 172h104Z" fill="#FF2D95" opacity=".24"/><path d="M200 0l-58 172h116Z" fill="#5EF2FF" opacity=".2"/><path d="M340 0l-60 172h104Z" fill="#FFD60A" opacity=".2"/>`
+    + `<g class="pulse"><path d="M60 0 16 172h104Z" fill="#FF2D95" opacity=".24"/></g><g class="pulse d2"><path d="M200 0l-58 172h116Z" fill="#5EF2FF" opacity=".2"/></g><g class="pulse"><path d="M340 0l-60 172h104Z" fill="#FFD60A" opacity=".2"/></g>`
     + `<path d="M0 0h40q-10 90 0 172H0ZM400 0h-40q10 90 0 172h40Z" fill="#B0281E"/><path d="M0 0h400v16H0Z" fill="#7A1A14"/>`
     + `<path d="M200 16v8" stroke="#8C9AB3" stroke-width="3"/><circle cx="200" cy="40" r="16" fill="#DCE3EE"/><path d="M186 34h28M185 44h30M194 26v28M206 26v28" stroke="#8C9AB3" stroke-width="1.5"/>`
     + `<circle class="twinkle" cx="170" cy="30" r="3" fill="#fff"/><circle class="twinkle d2" cx="232" cy="52" r="3" fill="#fff"/><circle class="twinkle d3" cx="214" cy="18" r="2.5" fill="#fff"/>`

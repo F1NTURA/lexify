@@ -1,6 +1,6 @@
 /* =====================================================================
-   Studiare — скрытая PRO-версия
-   Секрет: 10 нажатий подряд на «Studiare …» внизу «Прогресса».
+   Lexify — скрытая PRO-версия
+   Секрет: 10 нажатий подряд на «Lexify …» внизу «Прогресса».
    Состояние: S.ext.pro — включена ли; S.ext.bj = { d, n, bet } — «21»;
    S.ext.mine = { bal, t, rigs:[id], cool, rack } — майнинг-ферма.
    ===================================================================== */
@@ -163,7 +163,7 @@
   let taps = 0, lastTap = 0;
   document.addEventListener('click', e => {
     const f = e.target && e.target.closest && e.target.closest('.foot');
-    if (!f || !f.closest('#scr-stats') || !/^Studiare/.test(f.textContent.trim()) || !S) return;
+    if (!f || !f.closest('#scr-stats') || !/^Lexify/.test(f.textContent.trim()) || !S) return;
     const now = Date.now();
     taps = now - lastTap < 1500 ? taps + 1 : 1;
     lastTap = now;

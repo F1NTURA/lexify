@@ -1,5 +1,5 @@
 /* =====================================================================
-   Studiare — тренер: у каждого персонажа свой характер речи
+   Lexify — тренер: у каждого персонажа свой характер речи
    HOOK.line(kind, ctx) → реплика главного персонажа (S.team[0]) по ситуации
      из PHRASES (start, right, wrong, again, combo3/6/10, proof*, caught, bought,
      newFriend, blitzOk/No, finish*, idle*) с учётом слова ctx.w и S/T.

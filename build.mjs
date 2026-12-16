@@ -1,4 +1,4 @@
-// Сборка Studiare: склеивает src/* в один файл.
+// Сборка Lexify: склеивает src/* в один файл.
 //   node build.mjs
 // index.html             — самостоятельное приложение (PWA) для любого хостинга
 // dist/studiare.html     — та же страница без обёртки <html>, для публикации ссылкой
@@ -16,7 +16,7 @@ if (process.argv[1] && process.argv[1].endsWith('build.mjs')) {
   const js = SOURCES.map(f => `/* ===== ${f} ===== */\n` + src(f)).join('\n;\n').replace(/<\/script/gi, '<\\/script');
   for (const f of SOURCES) { try { new vm.Script(src(f), { filename: f }); } catch (e) { console.error('Синтаксическая ошибка в src/' + f + ':', e.message); process.exit(1); } }
   const fonts = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&family=Pacifico&family=Press+Start+2P&family=Caveat:wght@600;700&family=Playfair+Display:wght@700;800&family=Bungee&display=swap">';
-  const page = `<title>Studiare</title>
+  const page = `<title>Lexify</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 ${fonts}
 <style>
@@ -38,7 +38,7 @@ ${js}
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Studiare">
+<meta name="apple-mobile-web-app-title" content="Lexify">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="firebase-config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
@@ -46,7 +46,7 @@ ${js}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<title>Studiare</title>
+<title>Lexify</title>
 ${fonts}
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}

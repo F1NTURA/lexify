@@ -1,6 +1,6 @@
 {
-  "name": "Studiare — учим слова",
-  "short_name": "Studiare",
+  "name": "Lexify — учим слова",
+  "short_name": "Lexify",
   "description": "Карточки со словами, умные повторения и команда персонажей, которых можно одевать.",
   "lang": "ru",
   "start_url": "./index.html",

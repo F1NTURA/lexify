@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
-   Studiare — логика: состояние, обучение, тест, магазин, синхронизация
+   Lexify — логика: состояние, обучение, тест, магазин, синхронизация
    ===================================================================== */
 const APP_VER = '1.0';
 
@@ -761,7 +761,7 @@ ${window.acctRow ? window.acctRow() : ''}<button class="row" data-act="backup"><
 <button class="row" data-act="reset-all"><span class="row-ic" style="background:var(--red-soft);color:var(--red-ink)">${icon('trash', 19)}</span><span class="row-main"><span class="row-title">Начать с нуля</span></span></button>
 </div></section>
 <div class="share-row"><claude-share></claude-share></div>
-<p class="foot">Studiare ${APP_VER}</p>
+<p class="foot">Lexify ${APP_VER}</p>
 </div>`;
 }
 /* Резервная копия: base64 + подпись, чтобы её нельзя было подправить руками */
@@ -1307,7 +1307,7 @@ const ACT = {
   'bk-restore': el => {
     const d = unpackBackup($('#bk-in').value);
     if (d === false) { toast('Копия изменена или повреждена — восстановить нельзя'); return; }
-    if (!d || d.app !== 'studiare' || !d.p || !d.w) { toast('Это не похоже на копию Studiare'); return; }
+    if (!d || d.app !== 'studiare' || !d.p || !d.w) { toast('Это не похоже на копию Lexify'); return; }
     const now = Date.now();
     S = mergeProfile(d.p); rollDay(); S.u = now;
     for (const k of Object.keys(W)) delete W[k];

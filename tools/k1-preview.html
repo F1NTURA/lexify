@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>k1 — скины, анимации, танцы</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&family=Pacifico&family=Press+Start+2P&family=Caveat:wght@600;700&family=Playfair+Display:wght@700;800&family=Bungee&display=swap">
+<link rel="stylesheet" href="../src/style.css">
+<style>
+  html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+  body { padding: 20px 16px 60px; }
+  .k1p-wrap { max-width: 1240px; margin: 0 auto; }
+  .k1p-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+  .k1p-head h1 { font: 800 24px var(--display); margin-right: auto; }
+  .k1p-btn { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--card-shadow); font-weight: 600; font-size: 14px; }
+  .k1p-btn.on { background: var(--fg); color: var(--bg); }
+  h2.k1p-h { font: 800 20px var(--display); margin: 26px 0 12px; }
+  .k1p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 22px 18px; }
+  .k1p-cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .k1p-deck { position: relative; height: 420px; perspective: 1400px; }
+  .k1p-meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg-2); }
+  .k1p-meta b { color: var(--fg); font-weight: 700; }
+  .k1p-tile { width: 34px; height: 34px; border-radius: 10px; flex: none; box-shadow: 0 0 0 1px var(--sep); }
+  .k1p-row { display: flex; gap: 8px; }
+  .k1p-row .k1p-btn { flex: 1; }
+  .k1p-stage { height: 200px; }
+  .k1p-stage .actors { bottom: 4%; height: 82%; }
+</style>
+<style id="k1-css"></style>
+</head>
+<body>
+<div class="k1p-wrap">
+  <div class="k1p-head">
+    <h1>Пакет k1</h1>
+    <button class="k1p-btn" id="flip">Перевернуть все</button>
+    <button class="k1p-btn" id="theme">Тема: системная</button>
+    <button class="k1p-btn" id="stamps">Штампы</button>
+  </div>
+  <h2 class="k1p-h">Скины карточек</h2>
+  <div class="k1p-grid" id="k1p-skins"></div>
+  <h2 class="k1p-h">Анимации ответа</h2>
+  <div class="k1p-grid" id="k1p-fx"></div>
+  <h2 class="k1p-h">Танцы</h2>
+  <div class="k1p-grid" id="k1p-dances"></div>
+</div>
+<script src="../src/data.js"></script>
+<script src="../src/art.js"></script>
+<script src="../src/pack2.js"></script>
+<script src="../src/packs/k1_skins.js"></script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const mine = x => x.id.startsWith('k1_');
+  const skins = CARD_SKINS.filter(mine), fxs = ANSWER_FX.filter(mine);
+  $('#k1-css').textContent = skins.concat(fxs).map(x => x.css).join('\n') + '\n' + DANCES.map(d => d.css || '').join('\n');
+  /* ?sec=skins|fx|dances&from=N&n=M — показать только часть (удобно для скриншотов) */
+  const Q = new URLSearchParams(location.search), SEC = Q.get('sec'), FROM = +Q.get('from') || 0, CNT = +Q.get('n') || 99;
+  const part = (list, sec) => (SEC && SEC !== sec ? [] : list.slice(FROM, FROM + CNT));
+  if (SEC) document.querySelectorAll('h2.k1p-h').forEach(h => { if (!h.nextElementSibling.id.endsWith(SEC)) h.remove(); });
+  const SPK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9Z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>';
+  const WORDS = [['la farfalla', 'бабочка', 'ж. р.'], ['der Regenschirm', 'зонт', ''], ['merci', 'спасибо', ''], ['la bibliothèque', 'библиотека', 'ж. р.'], ['ありがとう', 'спасибо', 'arigatō'], ['amigo', 'друг', '']];
+  const TAGS = ['<span class="tag new">Новое</span>', '<span class="tag again">Ещё раз</span>', '<span class="tag hunt">Розыск</span>', ''];
+  const fit = s => s.length > 22 ? 'xs' : s.length > 15 ? 's' : s.length > 10 ? 'm' : '';
+  const card = (skin, i) => {
+    const w = WORDS[i % WORDS.length];
+    const d = document.createElement('div');
+    d.className = 'fcard' + (skin ? ' skin-' + skin : '');
+    d.innerHTML = `<div class="fcard-in"><div class="face front"><div class="fc-top"><span class="fc-lang">Итальянский</span>${TAGS[i % 4]}<span class="grow"></span><button class="icon-btn sm" aria-label="Произнести">${SPK}</button></div><div class="fc-word ${fit(w[0])}">${w[0]}</div>${w[2] ? `<div class="fc-note">${w[2]}</div>` : ''}<div class="fc-foot">Нажми, чтобы увидеть перевод</div></div>`
+      + `<div class="face back"><div class="fc-top"><span class="back-label">Перевод</span><span class="grow"></span></div><div class="fc-word ${fit(w[1])}">${w[1]}</div><div class="fc-sub">${w[0]}</div><div class="fc-foot">Вправо — знаю, влево — не знаю</div></div></div>`
+      + '<div class="stamp yes">Знаю</div><div class="stamp no">Не знаю</div>';
+    d.addEventListener('click', () => d.classList.toggle('flipped'));
+    return d;
+  };
+  const RAR = { c: 'обычный', r: 'редкий', e: 'эпический', l: 'легендарный' };
+
+  /* скины */
+  part(skins, 'skins').forEach((k, i) => {
+    const c = document.createElement('div'); c.className = 'k1p-cell';
+    const deck = document.createElement('div'); deck.className = 'k1p-deck';
+    deck.appendChild(card(k.id, i));
+    c.appendChild(deck);
+    c.insertAdjacentHTML('beforeend', `<div class="k1p-meta"><span class="k1p-tile" style="background:${k.preview}"></span><span><b>${k.name}</b><br>${k.id} · ${k.price} · ${RAR[k.rar]}</span></div>`);
+    $('#k1p-skins').appendChild(c);
+  });
+
+  /* анимации ответа */
+  part(fxs, 'fx').forEach((f, i) => {
+    const c = document.createElement('div'); c.className = 'k1p-cell';
+    const deck = document.createElement('div'); deck.className = 'k1p-deck';
+    const sk = skins[(i * 5) % skins.length].id;
+    let cur = card(sk, i); deck.appendChild(cur);
+    c.appendChild(deck);
+    c.insertAdjacentHTML('beforeend', `<div class="k1p-meta"><span><b>${f.name}</b><br>${f.id} · ${f.price} · ${RAR[f.rar]} · ${f.yes.ms}/${f.no.ms} мс · ${f.yes.burst || '—'}/${f.no.burst || '—'}</span></div><div class="k1p-row"><button class="k1p-btn" data-d="-1">Не знаю</button><button class="k1p-btn" data-d="1">Знаю</button></div>`);
+    c.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => {
+      const dir = +b.dataset.d, side = dir > 0 ? f.yes : f.no;
+      const dx = dir * 70, dy = 8, rot = dir * 3.5;
+      cur.style.setProperty('--dx', dx + 'px'); cur.style.setProperty('--dy', dy + 'px'); cur.style.setProperty('--rot', rot + 'deg');
+      cur.style.setProperty(dir > 0 ? '--yes' : '--no', 1);
+      cur.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg)`;
+      cur.classList.add(side.cls);
+      const old = cur;
+      setTimeout(() => { old.remove(); cur = card(sk, i); cur.classList.add('rise'); deck.appendChild(cur); }, side.ms + 350);
+    }));
+    $('#k1p-fx').appendChild(c);
+  });
+
+  /* танцы */
+  part(DANCES, 'dances').forEach(d => {
+    const c = document.createElement('div'); c.className = 'k1p-cell';
+    c.innerHTML = `<div class="stage k1p-stage">${sceneSVG('meadow')}<div class="actors n2"><div class="actor dance dance-${d.id}">${charSVG('mochi', {}, { mood: 'happy' })}</div><div class="actor dance dance-${d.id}">${charSVG('cat', { head: 'cap', hand: 'balloon' }, { mood: 'happy' })}</div></div></div>`
+      + `<div class="k1p-meta"><span><b>${d.name}</b><br>dance-${d.id} · ${d.price} · ${RAR[d.rar]}${d.css ? '' : ' · нет css'}</span></div>`;
+    $('#k1p-dances').appendChild(c);
+  });
+
+  /* кнопки */
+  let flipped = false, theme = 0, stamps = false;
+  $('#flip').onclick = () => { flipped = !flipped; document.querySelectorAll('#k1p-skins .fcard').forEach(x => x.classList.toggle('flipped', flipped)); };
+  $('#theme').onclick = () => {
+    theme = (theme + 1) % 3; const t = ['', 'light', 'dark'][theme];
+    if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+    $('#theme').textContent = 'Тема: ' + ['системная', 'светлая', 'тёмная'][theme];
+  };
+  $('#stamps').onclick = () => {
+    stamps = !stamps; $('#stamps').classList.toggle('on', stamps);
+    document.querySelectorAll('#k1p-skins .fcard').forEach((x, i) => { x.style.setProperty('--yes', stamps && i % 2 === 0 ? 1 : 0); x.style.setProperty('--no', stamps && i % 2 ? 1 : 0); });
+  };
+})();
+</script>
+</body>
+</html>

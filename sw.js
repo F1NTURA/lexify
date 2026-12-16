@@ -1,5 +1,5 @@
 // Lexify: работа без интернета. Сначала сеть (чтобы приходили обновления), при её отсутствии — кэш.
-const CACHE = 'studiare-v1';
+const CACHE = 'lexify-v2';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -65,7 +65,7 @@
       const tag = s.tag ? txt(s.tag, 40) : '', ws = [], own = new Set();
       for (const x of s.words) {
         if (!Array.isArray(x) || !x[0] || !x[1]) continue;
-        const w = { w: txt(x[0]), t: txt(x[1]), n: x[2] ? txt(x[2]) : '', g: tag, lv }, k = norm(w.w);
+        const w = { w: txt(x[0]), t: txt(x[1]), n: x[2] ? txt(x[2]) : '', e: x[3] ? txt(x[3], 180) : '', et: x[4] ? txt(x[4], 180) : '', p: x[5] ? txt(x[5], 40) : '', g: tag, lv }, k = norm(w.w);
         if (!k || own.has(k)) continue;
         w.k = k; w.bk = bare(lang, w.w);   // ключи для быстрой сверки с колодой
         own.add(k); ws.push(w);
@@ -160,7 +160,7 @@
       const w = txt(it.w), t = txt(it.t), k = norm(w);
       if (!w || !t || seen.has(k) || inD(w)) continue;
       seen.add(k);
-      const nw = newWord(w, t, it.n ? txt(it.n) : '');
+      const nw = newWord(w, t, it.n ? txt(it.n) : '', { e: it.e, et: it.et, p: it.p });
       if (it.g) nw.g = it.g;   // тема набора — по ней ядро фильтрует тренировки колоды
       mine.push(nw); n++;
     }
@@ -474,7 +474,7 @@ ${free ? `<button class="btn btn-tint" data-act="cr-set-add" data-lv="${s.lv}" d
     take(pool, 4);                 // остальное — из уровня
     for (const y of pool) { if (opts.length >= 4) break; const k = norm(y[key]); if (!used.has(k)) { used.add(k); opts.push(y[key]); } }
     shuffle(opts);
-    return { k: 'w', w: x.w, t: x.t, n: x.n, g: x.g || '', lv: x.lv, rev, opts, ai: opts.findIndex(o => norm(o) === norm(x[key])), picked: -1, ok: false };
+    return { k: 'w', w: x.w, t: x.t, n: x.n, e: x.e, et: x.et, p: x.p, g: x.g || '', lv: x.lv, rev, opts, ai: opts.findIndex(o => norm(o) === norm(x[key])), picked: -1, ok: false };
   }
   function gramQ(q, t, lv) {
     const a = String(q.a), opts = shuffle(Array.from(new Set([a].concat(q.o.map(String)))));
@@ -578,7 +578,15 @@ ${mid}</div>
     T.lock = true; q.picked = i; q.ok = i === q.ai;
     T.answers++; T.cleared++;
     $$('#cr-q .lv-opt').forEach((b, j) => { b.disabled = true; b.classList.add(j === q.ai ? 'ok' : j === i ? 'bad' : 'dim'); });
-    if (q.k === 'w' && q.rev) { const nt = $('#cr-note'); if (nt) { nt.textContent = q.n ? `${q.w} · ${q.n}` : q.w; nt.hidden = false; } }
+    if (q.k === 'w') {
+      const nt = $('#cr-note');
+      if (nt) {
+        const parts = [];
+        if (q.rev) parts.push(q.n ? `${q.w} · ${q.n}` : q.w); else if (q.p) parts.push(q.p);
+        if (q.e) parts.push(q.e + (q.et ? ' — ' + q.et : ''));
+        if (parts.length) { nt.innerHTML = parts.map(esc).join('<br>'); nt.hidden = false; }
+      }
+    }
     if (q.k === 'g') {
       const gap = $('#cr-gap'); if (gap) { gap.textContent = q.a; gap.classList.add(q.ok ? 'ok' : 'fix'); }
       const tr = $('#cr-tr'); if (tr && q.tr) { tr.textContent = q.tr; tr.hidden = false; }
@@ -648,7 +656,7 @@ ${mid}</div>
     for (const f of HOOK.finish) { try { f('course'); } catch (e) { /* модуль */ } }
     mark('p'); checkAch();
     const inD = deck(g.lang);
-    g.items = g.qs.filter(q => q.k === 'w').map(q => { const has = inD(q.w); return { w: q.w, t: q.t, n: q.n, g: q.g, ok: q.ok, has, on: !q.ok && !has }; });
+    g.items = g.qs.filter(q => q.k === 'w').map(q => { const has = inD(q.w); return { w: q.w, t: q.t, n: q.n, e: q.e, et: q.et, p: q.p, g: q.g, ok: q.ok, has, on: !q.ok && !has }; });
     g.gmiss = g.qs.filter(q => q.k === 'g' && !q.ok);
     $('#test').innerHTML = resultsHTML(pct, pass, prev, moves, first);
     if (pass) { Snd.play('win'); FX.burst(null, window.innerHeight * 0.3, pct === 100 ? 120 : 80); }

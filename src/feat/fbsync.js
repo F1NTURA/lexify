@@ -109,6 +109,61 @@
   auth.onAuthStateChanged(attach);
   auth.getRedirectResult().catch(() => { /* вход не через перенаправление */ });
 
+  /* ---------- вход через Google Identity Services (надёжно в установленном PWA, где popup/redirect теряют сессию) ---------- */
+  const GCID = window.LEXIFY_GOOGLE_CLIENT_ID || '';
+  let gisInit = false, gisBad = false;
+  function loadGIS(cb) {
+    const have = () => window.google && window.google.accounts && window.google.accounts.id;
+    if (have()) return cb(true);
+    if (gisBad) return cb(false);
+    if (!document.getElementById('gis-sdk')) {
+      const s = document.createElement('script'); s.id = 'gis-sdk'; s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.defer = true;
+      s.onerror = () => { gisBad = true; };
+      document.head.appendChild(s);
+    }
+    let n = 0; const t = setInterval(() => { if (have()) { clearInterval(t); cb(true); } else if (++n > 40 || gisBad) { clearInterval(t); cb(false); } }, 150);
+  }
+  function initGIS(cb) {
+    if (!GCID) return cb(false);
+    loadGIS(ok => {
+      if (!ok) return cb(false);
+      if (!gisInit) {
+        try {
+          google.accounts.id.initialize({
+            client_id: GCID, auto_select: false,
+            callback: async resp => {
+              if (!resp || !resp.credential || busy) return;
+              busy = true;
+              try { await auth.signInWithCredential(fb.auth.GoogleAuthProvider.credential(resp.credential)); toast(`${icon('cloud', 18)}<span>Вход выполнен — синхронизирую прогресс</span>`, 2600); }
+              catch (e) { toast('Не получилось войти: ' + esc((e && e.code) || 'нет связи')); }
+              busy = false;
+            },
+          });
+          gisInit = true;
+        } catch (e) { return cb(false); }
+      }
+      cb(true);
+    });
+  }
+  function mountGIS() {
+    const box = document.getElementById('gsi-btn'); if (!box || user || box.dataset.on) return;
+    box.dataset.on = '1';
+    initGIS(ok => {
+      const b = document.getElementById('gsi-btn'); if (!b) return;
+      if (!ok) { delete b.dataset.on; return; }
+      try {
+        google.accounts.id.renderButton(b, { type: 'standard', theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', logo_alignment: 'center', width: Math.min(300, Math.max(220, b.clientWidth || 280)) });
+        b.classList.add('ready');
+      } catch (e) { delete b.dataset.on; b.classList.remove('ready'); }
+    });
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    let moQ = false;
+    const mo = new MutationObserver(() => { if (moQ) return; moQ = true; requestAnimationFrame(() => { moQ = false; const b = document.getElementById('gsi-btn'); if (b && !b.classList.contains('ready') && !user) mountGIS(); }); });
+    try { mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* ок */ }
+  }
+  addCSS('.gsi-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}.gsi-btn{display:flex;justify-content:center;min-height:0;color-scheme:light}.gsi-btn:empty{display:none}.gsi-fallback{opacity:.75}');
+
   /* строка в «Прогресс → Данные» */
   window.acctRow = () => {
     if (user) {
@@ -117,7 +172,7 @@
         + `<div class="row"><div class="row-main"><div class="row-sub">Твой UID: <code class="fb-uid">${esc(user.uid)}</code></div></div><button class="btn btn-soft btn-sm" data-act="fb-uid">Скопировать</button></div>`
         + (isAdmin() && ACT['adm-open'] ? `<button class="row" data-act="adm-open"><span class="row-ic" style="background:var(--purple-soft);color:var(--purple-ink)">${icon('star', 19)}</span><span class="row-main"><span class="row-title">Админка</span><span class="row-sub" style="display:block">Игроки, подарки и приколы</span></span></button>` : '');
     }
-    return `<button class="row" data-act="fb-in"><span class="row-ic">${icon('cloud', 19)}</span><span class="row-main"><span class="row-title">Войти через Google</span><span class="row-sub" style="display:block">Прогресс будет в облаке: не пропадёт и откроется на любом телефоне</span></span></button>`;
+    return `<div class="gsi-wrap"><div id="gsi-btn" class="gsi-btn" aria-label="Войти через Google"></div><button class="row gsi-fallback" data-act="fb-in"><span class="row-ic">${icon('cloud', 19)}</span><span class="row-main"><span class="row-title">Войти через Google</span><span class="row-sub" style="display:block">Прогресс будет в облаке: не пропадёт и откроется на любом телефоне</span></span></button></div>`;
   };
 
   addCSS('.fb-uid{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;color:var(--fg)}');

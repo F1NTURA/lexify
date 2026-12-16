@@ -122,7 +122,17 @@ function words(id) { if (!W[id]) W[id] = LS.get('w.' + id) || { u: 0, list: [] }
 const findWord = (lang, id) => words(lang).list.find(w => w.i === id);
 const charName = id => (S && S.names && S.names[id]) || (CHAR_LIST.find(c => c.id === id) || CHAR_LIST[0]).name;
 const outfit = id => S.outfits[id] || (S.outfits[id] = {});
-const newWord = (w, t, n) => ({ i: uid(), w, t, n: n || '', b: 0, d: 0, s: 0, r: 0, x: 0, k: 0, h: 0, c: Date.now(), l: 0 });
+const newWord = (w, t, n, more) => { const o = { i: uid(), w, t, n: n || '', b: 0, d: 0, s: 0, r: 0, x: 0, k: 0, h: 0, c: Date.now(), l: 0 }; if (more) { if (more.e) o.e = String(more.e).slice(0, 180); if (more.et) o.et = String(more.et).slice(0, 180); if (more.p) o.p = String(more.p).slice(0, 40); } return o; };
+/* уровень слова и уровень игрока: A1..C1 → 1..5, 0 = без уровня */
+const LV_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1'];
+const lvIndex = lv => LV_ORDER.indexOf(String(lv || '').toUpperCase().slice(0, 2)) + 1;
+function userLevel(lang) {
+  let best = 0;
+  const ex = S.ext && S.ext.course && S.ext.course.exam;
+  if (ex) for (let i = 0; i < LV_ORDER.length; i++) { const r = ex[lang + LV_ORDER[i]]; if (r && r.ok) best = Math.max(best, i + 1); }
+  if (lang === S.mainLang && S.level) best = Math.max(best, lvIndex(S.level));
+  return best;
+}
 
 function counts(id) {
   const now = Date.now(); const c = [0, 0, 0, 0];
@@ -815,23 +825,27 @@ function topicWords(lang, t) {
   t = t || deckTopic(lang);
   const list = words(lang).list;
   if (t === 'all') return list;
+  if (t === 'focus') { const out = list.filter(w => w.f); return out.length ? out : list; }
   const out = list.filter(w => (t === 'own' ? !w.g : w.g === t));
   return out.length ? out : list;
 }
 const tagName = id => ((typeof VOCAB_TAGS !== 'undefined' && VOCAB_TAGS.find(t => t.id === id)) || { name: id }).name;
 function topicChips(lang) {
   const list = words(lang).list, cnt = {};
-  let own = 0;
-  for (const w of list) { if (w.g) cnt[w.g] = (cnt[w.g] || 0) + 1; else own++; }
+  let own = 0, foc = 0;
+  for (const w of list) { if (w.f) foc++; if (w.g) cnt[w.g] = (cnt[w.g] || 0) + 1; else own++; }
   const tags = Object.keys(cnt);
-  if (!tags.length) return '';
+  if (!tags.length && !foc) return '';
   let cur = deckTopic(lang);
-  if (cur !== 'all' && cur !== 'own' && !cnt[cur]) cur = 'all';
-  const chip = (id, name, n) => `<button class="cat topic-chip" data-act="deck-topic" data-id="${esc(id)}" aria-selected="${cur === id}">${esc(name)}${n != null ? ` <small class="num">${n}</small>` : ''}</button>`;
-  return `<div class="cats topic-row" role="tablist" aria-label="Тема тренировки">${chip('all', 'Все вперемешку')}${own ? chip('own', 'Свои слова', own) : ''}${tags.sort((a, b) => cnt[b] - cnt[a]).map(t => chip(t, tagName(t), cnt[t])).join('')}</div>`;
+  if (cur === 'focus' && !foc) cur = 'all';
+  if (cur !== 'all' && cur !== 'own' && cur !== 'focus' && !cnt[cur]) cur = 'all';
+  const chip = (id, name, n, cls) => `<button class="cat topic-chip${cls ? ' ' + cls : ''}" data-act="deck-topic" data-id="${esc(id)}" aria-selected="${cur === id}">${esc(name)}${n != null ? ` <small class="num">${n}</small>` : ''}</button>`;
+  return `<div class="cats topic-row" role="tablist" aria-label="Тема тренировки">${chip('all', 'Все вперемешку')}${foc ? chip('focus', 'На изучении', foc, 'chip-focus') : ''}${own ? chip('own', 'Свои слова', own) : ''}${tags.sort((a, b) => cnt[b] - cnt[a]).map(t => chip(t, tagName(t), cnt[t])).join('')}</div>`;
 }
 function buildQueue(langId, size) {
-  const now = Date.now(), list = topicWords(langId);
+  const now = Date.now(), list = topicWords(langId), uLv = userLevel(langId);
+  /* «слишком лёгкое»: освоено (box ≥4) и на 2+ уровня ниже текущего — не навязываем */
+  const easy = w => uLv >= 2 && w.b >= 4 && w.lv && lvIndex(w.lv) <= uLv - 2;
   const rev = list.filter(w => w.d <= now && w.b > 0).sort((a, b) => a.d - b.d);
   const red = list.filter(w => w.d <= now && w.b === 0).sort((a, b) => ((b.s > 0) - (a.s > 0)) || (a.c - b.c));
   const nRev = Math.min(rev.length, Math.max(Math.ceil(size * 0.5), size - red.length));
@@ -841,7 +855,7 @@ function buildQueue(langId, size) {
     es = es.concat(rest.map(w => ({ w, early: true })));
   }
   /* проверка памяти: известные слова, которые дольше всех не показывались */
-  const chk = list.filter(w => w.b >= 4 && !es.some(x => x.w === w) && now - (w.l || w.c || 0) > 3 * DAY)
+  const chk = list.filter(w => w.b >= 4 && !easy(w) && !es.some(x => x.w === w) && now - (w.l || w.c || 0) > 3 * DAY)
     .sort((a, b) => (a.l || a.c || 0) - (b.l || b.c || 0)).slice(0, Math.max(1, Math.round(size * 0.12)));
   for (const w of chk) es.push({ w, early: false, check: true });
   if (S.wanted && S.wanted.lang === langId) {
@@ -912,6 +926,34 @@ function updateTop() {
   const sc = $('#t-score'); if (sc) sc.textContent = T.score;
 }
 
+/* ---------- «Учить отдельно» (колода «На изучении») и «Пояснить глубже» ---------- */
+const explainable = w => !!(w && (w.e || w.p || (w.n && String(w.n).length > 1)));
+function explainHTML(w) {
+  if (!explainable(w)) return '';
+  let r = '';
+  if (w.p) r += `<span class="xp-pos">${esc(w.p)}</span>`;
+  if (w.n) r += `<div class="xp-note">${esc(w.n)}</div>`;
+  if (w.e) r += `<div class="xp-ex"><b>${esc(w.e)}</b>${w.et ? `<span>${esc(w.et)}</span>` : ''}</div>`;
+  return `<div class="xplain" hidden>${r}</div>`;
+}
+const focusBtn = w => `<button class="icon-btn sm fbtn${w.f ? ' on' : ''}" data-act="t-focus" aria-label="Учить отдельно" aria-pressed="${!!w.f}">${icon('flag', 16)}</button>`;
+const explainBtn = w => explainable(w) ? `<button class="icon-btn sm" data-act="t-explain" aria-label="Пояснить">${icon('book', 16)}</button>` : '';
+/* слово текущей карточки/блица — для кнопок на ней */
+const curWord = () => (T.mode === 'blitz' ? (T.cur && T.cur.w) : (T.queue && T.queue[0] && T.queue[0].w)) || null;
+function toggleFocus() {
+  const w = curWord(); if (!w) return;
+  w.f = !w.f; mark(T.lang); mark('p'); Snd.play('tap'); vib(8);
+  $$('#t-deck .fbtn').forEach(b => { b.classList.toggle('on', !!w.f); b.setAttribute('aria-pressed', String(!!w.f)); });
+  toast(w.f ? `${icon('flag', 18)}<span>В колоду «На изучении»</span>` : '<span>Убрано из «На изучении»</span>', 1600);
+}
+function toggleExplain() {
+  const p = $('#t-deck .fcard:not(.gone) .xplain'); if (!p) return;
+  p.hidden = !p.hidden; Snd.play('tap');
+}
+addCSS('.fbtn.on{color:var(--red-ink);background:var(--red-soft)}.chip-focus[aria-selected="true"]{background:var(--red-ink);color:#fff}'
+  + '.xplain{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.1));text-align:left;font-size:13.5px;line-height:1.4;display:flex;flex-direction:column;gap:6px}'
+  + '.xp-pos{align-self:flex-start;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--fg-2);background:rgba(127,127,127,.14);padding:2px 8px;border-radius:8px}'
+  + '.xp-note{color:var(--fg-2)}.xp-ex b{display:block;font-weight:600}.xp-ex span{display:block;color:var(--fg-2);margin-top:2px}');
 function cardEl(e) {
   const l = langById(T.lang), rev = e.dir === 'rev';
   const front = rev ? e.w.t : e.w.w, back = rev ? e.w.w : e.w.t;
@@ -921,7 +963,7 @@ function cardEl(e) {
   const d = document.createElement('div');
   d.className = 'fcard skin-' + S.skin;
   d.innerHTML = `<div class="fcard-in"><div class="face front"><div class="fc-top">${head}${tags}<span class="grow"></span>${rev ? '' : spk}</div><div class="fc-word ${fit(front)}">${esc(front)}</div>${!rev && e.w.n ? `<div class="fc-note">${esc(e.w.n)}</div>` : ''}<div class="fc-foot">${rev ? 'Вспомни слово и нажми' : 'Нажми, чтобы увидеть перевод'}</div></div>`
-    + `<div class="face back"><div class="fc-top"><span class="back-label">${rev ? esc(l.name) : 'Перевод'}</span><span class="grow"></span><button class="icon-btn sm" data-act="t-note" aria-label="Заметка к слову">${icon('edit', 16)}</button>${rev ? spk : ''}</div><div class="fc-word ${fit(back)}">${esc(back)}</div>${e.w.n ? `<div class="fc-note">${esc(e.w.n)}</div>` : ''}<div class="fc-sub">${esc(front)}</div><div class="fc-foot">Вправо — знаю, влево — не знаю</div></div></div>`
+    + `<div class="face back"><div class="fc-top"><span class="back-label">${rev ? esc(l.name) : 'Перевод'}</span><span class="grow"></span>${focusBtn(e.w)}${explainBtn(e.w)}<button class="icon-btn sm" data-act="t-note" aria-label="Заметка к слову">${icon('edit', 16)}</button>${rev ? spk : ''}</div><div class="fc-word ${fit(back)}">${esc(back)}</div>${e.w.n && !explainable(e.w) ? `<div class="fc-note">${esc(e.w.n)}</div>` : ''}<div class="fc-sub">${esc(front)}</div>${explainHTML(e.w)}<div class="fc-foot">Вправо — знаю, влево — не знаю</div></div></div>`
     + `<div class="stamp yes">Знаю</div><div class="stamp no">Не знаю</div>`;
   return d;
 }
@@ -1116,10 +1158,24 @@ function finishCards() {
 }
 
 /* «Молния»: слово и вариант перевода — вправо, если пара верная */
+/* выбор слова для «Молнии» с учётом уровня: освоенные и слишком лёгкие — реже, слова уровня и «на изучении» — чаще */
+function blitzWord(list, uLv, avoid) {
+  const wt = w => {
+    let s = 1;
+    if (w.b >= 4) s *= 0.35;
+    if (w.f) s *= 1.7;
+    if (w.lv && uLv) { const d = lvIndex(w.lv) - uLv; if (d <= -2) s *= 0.12; else if (d === -1) s *= 0.5; else if (d >= 1) s *= 1.3; }
+    return Math.max(0.02, s);
+  };
+  let tot = 0; for (const w of list) if (w !== avoid) tot += wt(w);
+  if (!(tot > 0)) return pick(list);
+  let r = Math.random() * tot;
+  for (const w of list) { if (w === avoid) continue; r -= wt(w); if (r <= 0) return w; }
+  return list[list.length - 1] === avoid && list.length > 1 ? list[0] : list[list.length - 1];
+}
 function nextBlitz() {
   const all = words(T.lang).list, pool = topicWords(T.lang), list = pool.length >= 4 ? pool : all, l = langById(T.lang);
-  let w = pick(list);
-  if (T.cur && list.length > 1) while (w === T.cur.w) w = pick(list);
+  let w = blitzWord(list, userLevel(T.lang), T.cur && list.length > 1 ? T.cur.w : null);
   let shown = w.t;
   if (Math.random() < 0.5) { const others = all.filter(x => norm(x.t) !== norm(w.t)); if (others.length) shown = pick(others).t; }
   T.cur = { w, shown, truth: norm(shown) === norm(w.t) };
@@ -1127,7 +1183,7 @@ function nextBlitz() {
   $$('.fcard:not(.gone)', deck).forEach(c => c.remove());
   const d = document.createElement('div');
   d.className = 'fcard rise skin-' + S.skin;
-  d.innerHTML = `<div class="fcard-in"><div class="face front"><div class="fc-top"><span class="fc-lang"><span class="flag sm">${flagSVG(l)}</span>${esc(l.name)}</span></div><div class="fc-word ${fit(w.w)}">${esc(w.w)}</div><div class="fc-eq">это</div><div class="fc-word ${fit(shown) || 'm'}">${esc(shown)}</div><div class="fc-foot">Вправо — верно, влево — неверно</div></div></div><div class="stamp yes">Верно</div><div class="stamp no">Неверно</div>`;
+  d.innerHTML = `<div class="fcard-in"><div class="face front"><div class="fc-top"><span class="fc-lang"><span class="flag sm">${flagSVG(l)}</span>${esc(l.name)}</span><span class="grow"></span>${focusBtn(w)}${explainBtn(w)}</div><div class="fc-word ${fit(w.w)}">${esc(w.w)}</div><div class="fc-eq">это</div><div class="fc-word ${fit(shown) || 'm'}">${esc(shown)}</div>${explainHTML(w)}<div class="fc-foot">Вправо — верно, влево — неверно</div></div></div><div class="stamp yes">Верно</div><div class="stamp no">Неверно</div>`;
   deck.appendChild(d); bindSwipe(d); T.card = d;
 }
 function blitzAnswer(saysTrue) {
@@ -1326,6 +1382,8 @@ const ACT = {
   't-yes': () => swipeBtn(1),
   't-no': () => swipeBtn(-1),
   't-flip': () => flipCard(),
+  't-focus': () => toggleFocus(),
+  't-explain': () => toggleExplain(),
   't-speak': () => { const e = T.queue[0]; if (e) Speech.say(e.w.w, langById(T.lang)); },
   't-again': () => { const l = T.lang, m = T.mode; if (HOOK.again[m]) HOOK.again[m](); else startTest(l, m); },
 };

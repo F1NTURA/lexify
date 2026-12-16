@@ -180,6 +180,27 @@
       if (!t) return null;
       return { apply: () => giveChest(t.id, 1), screen: { l1: 'Вам выдано', l2: t.name, sub: 'Подарок от админа', hue: 'gold', art: chestSVG(t.id, false, 'adm-chest-art'), items: [[icon('gift', 20), 'Сундук ждёт на главной'], fromIt].concat(extra), button: 'Забрать' } };
     }
+    if (type === 'exam') {
+      const LVS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+      const lv = String((m && m.lv) || value || '').toUpperCase().slice(0, 2);
+      const lang = String((m && m.lang) || '').slice(0, 4);
+      const li = LVS.indexOf(lv);
+      if (li < 0 || !lang || !langById(lang)) return null;
+      const lname = typeof langName === 'function' ? langName(lang) : lang;
+      return {
+        apply: () => {
+          S.ext.course = (S.ext.course && typeof S.ext.course === 'object') ? S.ext.course : {};
+          S.ext.course.exam = (S.ext.course.exam && typeof S.ext.course.exam === 'object') ? S.ext.course.exam : {};
+          for (let i = 0; i <= li; i++) {
+            const k = lang + LVS[i], r = (S.ext.course.exam[k] && typeof S.ext.course.exam[k] === 'object') ? S.ext.course.exam[k] : (S.ext.course.exam[k] = {});
+            if (!r.ok) r.ok = Date.now();
+            r.b = Math.max(+r.b || 0, 100); r.n = (r.n || 0) + 1;
+          }
+          if (lang !== S.mainLang) { S.mainLang = S.mainLang || lang; }
+          Snd.play('win');
+        },
+        screen: { l1: 'Уровень засчитан', l2: lv + ' · ' + lname, sub: 'Решение админа', hue: 'blue', art: `<span class="adm-coin-art">${icon('star', 92)}</span>`, items: [[icon('star', 20), 'Экзамен ' + lv + ' отмечен сданным'], [icon('target', 20), 'Лёгкие слова больше не будут мешать'], fromIt].concat(extra), button: 'Принять' } };
+    }
     if (type === 'msg') {
       if (!text) return null;
       return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: mascotHTML, items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
@@ -715,12 +736,16 @@
       ? `<div class="center" style="display:flex;flex-direction:column;gap:4px"><h2 class="sheet-title">Всем игрокам</h2><p class="sheet-text">${A.list.length} ${plural(A.list.length, 'игрок', 'игрока', 'игроков')} получат то же самое</p></div>`
       : `<div style="display:flex;gap:14px;align-items:center">${avatar(p, true)}<div style="min-width:0"><h2 class="sheet-title" style="text-align:left">${esc(p.name || 'Без имени')}</h2><div class="adm-meta"><span>Ур. ${+p.level || 1} · ${esc(p.title || '')}</span><span>${COIN}${nf(+p.coins || 0)}</span><span>${icon('flame', 13)}${+p.streak || 0} (лучшая ${+p.best || 0})</span><span>${wordsN(+p.words || 0)}, знает ${+p.known || 0}</span>${p.mainLang ? `<span>${esc(langName(p.mainLang))}${p.cefr ? ' · ' + esc(p.cefr) : ''}</span>` : ''}<span>${esc(ago(p.lastSeen))}</span></div></div></div>`;
     const noPr = !all && p.pranks === false, noW = !all && p.watch === false;
+    const exLangs = (typeof allLangs === 'function' ? allLangs() : (typeof LANGS !== 'undefined' ? LANGS : [])).filter(l => l && l.id);
+    const exDefault = (p && p.mainLang) || (exLangs[0] && exLangs[0].id) || 'en';
+    const exOpts = exLangs.map(l => `<option value="${esc(l.id)}"${l.id === exDefault ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
     const sh = admSheet(`${head}
 ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : ''}>${icon('target', 18)}${noW ? 'Смотреть экран · игрок запретил' : 'Смотреть экран'}</button>`}
 <div class="adm-sec"><h3>Сообщение</h3><textarea class="field adm-tx" data-adm-text maxlength="300" placeholder="Текст — придёт отдельно или вместе с подарком"></textarea><button class="btn btn-soft" data-adm-send="msg">${icon('edit', 18)}Отправить сообщение</button></div>
 <div class="adm-sec"><h3>Монеты</h3><div class="adm-chips">${[100, 500, 1000, 5000].map(n => `<button class="btn btn-soft btn-sm" data-adm-preset="${n}">${nf(n)}</button>`).join('')}</div><div style="display:flex;gap:8px"><input class="field" type="number" inputmode="numeric" min="1" max="1000000" value="500" data-adm-coins aria-label="Сколько монет"><button class="btn btn-gold" data-adm-send="coins" style="flex:none">${COIN}Выдать</button></div></div>
 <div class="adm-sec"><h3>Вещь</h3><button class="btn btn-soft" data-adm-items>${icon('shirt', 18)}Выбрать и выдать вещь</button></div>
 <div class="adm-sec"><h3>Сундук</h3><div class="adm-chest">${CHEST_TIERS.map(t => `<button data-adm-chest="${t.id}">${chestSVG(t.id)}<span>${esc(t.name.replace(' сундук', ''))}</span></button>`).join('')}</div></div>
+<div class="adm-sec"><h3>Уровень / экзамены</h3><p class="adm-note">Отметить экзамен сданным — уровни ниже засчитаются тоже. Лёгкие слова перестанут мешать в тренировках.</p>${exOpts ? `<select class="field" data-adm-exlang aria-label="Язык">${exOpts}</select>` : ''}<div class="adm-chips">${['A1', 'A2', 'B1', 'B2', 'C1'].map(lv => `<button class="btn btn-soft btn-sm" data-adm-exam="${lv}">${lv}</button>`).join('')}</div></div>
 <div class="adm-sec"><h3>Приколы</h3>${noPr ? '<p class="adm-note">Игрок выключил приколы — они не дойдут.</p>' : '<p class="adm-note">Временные и безобидные. У игрока не чаще раза в 2 минуты, остальные ждут в очереди.</p>'}<div class="adm-pranks">${PRANKS.map(r => `<button class="adm-pr" data-adm-prank="${r.id}"${noPr ? ' disabled' : ''}><b>${esc(r.name)}</b><small>${esc(r.text)}</small></button>`).join('')}</div></div>
 <button class="btn btn-soft" data-act="close">Закрыть</button>`);
     const txt = () => sh.querySelector('[data-adm-text]').value.trim().slice(0, 300);
@@ -732,6 +757,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
       if (b.hasAttribute('data-adm-items')) { itemSheet(it => send(p, { type: 'item', value: it.id, text: txt() }, 'вещь «' + it.name + '»')); return; }
       if (b.dataset.admChest) { const t = CHEST_TIERS.find(x => x.id === b.dataset.admChest); send(p, { type: 'chest', value: t.id, text: txt() }, t.name.toLowerCase()); return; }
       if (b.dataset.admPrank) { send(p, { type: 'prank', value: b.dataset.admPrank, text: '' }, 'прикол «' + PRANK[b.dataset.admPrank].name + '»'); return; }
+      if (b.dataset.admExam) { const lv = b.dataset.admExam, sel = sh.querySelector('[data-adm-exlang]'), lang = sel ? sel.value : exDefault; send(p, { type: 'exam', lang, lv, text: txt() }, 'уровень ' + lv + ' (' + langName(lang) + ')'); return; }
       const k = b.dataset.admSend;
       if (k === 'msg') { if (!txt()) { toast('Сначала напиши текст'); return; } send(p, { type: 'msg', value: '', text: txt() }, 'сообщение'); }
       if (k === 'coins') { const n = Math.round(+coinsIn.value); if (!(n > 0 && n <= 1000000)) { toast('Сумма от 1 до 1 000 000'); return; } send(p, { type: 'coins', value: n, text: txt() }, nf(n) + ' ' + plural(n, 'монету', 'монеты', 'монет')); }

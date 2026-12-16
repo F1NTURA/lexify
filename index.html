@@ -46524,7 +46524,11 @@ Object.assign(ACT, {
       if (!L.on || !d || !(+d.t > L.lastDraw) || !Array.isArray(d.strokes)) return;
       L.lastDraw = +d.t;
       if (!L.ctl) { L.ctl = true; drawPill(); }
-      d.strokes.forEach(st => L.ink.put(st));
+      d.strokes.forEach(st => {
+        let pts = st.pts;
+        if (!pts && Array.isArray(st.flat)) { pts = []; for (let i = 0; i + 1 < st.flat.length; i += 2) pts.push([st.flat[i], st.flat[i + 1]]); }
+        L.ink.put({ id: st.id, pts, done: st.done });
+      });
     });
     L.chk = setInterval(liveCheck, 10000);
     livePush();
@@ -46584,11 +46588,13 @@ Object.assign(ACT, {
     L.lastCmd = +c.t;
     if (!L.ctl) { L.ctl = true; drawPill(); }
     if (c.type === 'scroll') { const scr = !testOn() && $('#screens .screen:not([hidden])'); if (scr) scr.scrollTop = Math.max(0, +c.y || 0); return; }
-    if (c.type !== 'click' || !c.act) return;
+    if (c.type !== 'click') return;
+    const data = c.data || (c.act ? { act: c.act, id: c.id, kind: c.kind, i: c.i, n: c.n } : null);
+    if (!data || !data.act) return;
     const roots = [topSheet(), activeScreen(), testOn() ? null : $('#tabbar')].filter(Boolean);
-    const same = (el, k, v) => (v == null || v === '' ? el.dataset[k] == null || el.dataset[k] === '' : el.dataset[k] === String(v));
+    const keys = Object.keys(data).filter(k => data[k] != null && data[k] !== '');
     for (const r of roots) {
-      const el = $$('[data-act="' + CSS.escape(String(c.act)) + '"]', r).find(e => same(e, 'id', c.id) && same(e, 'kind', c.kind) && same(e, 'i', c.i) && same(e, 'n', c.n));
+      const el = $$('[data-act="' + CSS.escape(String(data.act)) + '"]', r).find(e => keys.every(k => e.dataset[k] === String(data[k])));
       if (el) { el.click(); liveSoon(); return; }
     }
   }
@@ -46638,7 +46644,8 @@ Object.assign(ACT, {
     const drawBtn = v.querySelector('[data-lv-draw]');
     drawBtn.addEventListener('click', e => { e.stopPropagation(); drawing = !drawing; drawBtn.setAttribute('aria-pressed', String(drawing)); frame.classList.toggle('draw', drawing); v.querySelector('[data-foot]').textContent = drawing ? 'Рисуй по экрану — игрок увидит маркер, штрих исчезнет через 3 с' : 'Нажимай на кнопки в копии — они нажмутся у игрока. Свайп или колесо — прокрутка.'; });
     const ptOf = e => { const r = frame.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]; };
-    const sendDraw = () => { clearTimeout(sendT); sendT = 0; if (!cur) return; lastSend = Date.now(); lset(target, 'draw', { strokes: [{ id: cur.id, pts: cur.pts.map(q => [+q[0].toFixed(4), +q[1].toFixed(4)]), done: !!cur.done }], t: Date.now() }).catch(() => {}); };
+    /* Firestore не принимает массив массивов — шлём точки одним плоским списком [x0,y0,x1,y1,…] */
+    const sendDraw = () => { clearTimeout(sendT); sendT = 0; if (!cur) return; lastSend = Date.now(); const flat = []; cur.pts.forEach(q => { flat.push(+(+q[0]).toFixed(4), +(+q[1]).toFixed(4)); }); lset(target, 'draw', { strokes: [{ id: cur.id, flat, done: !!cur.done }], t: Date.now() }).catch(() => {}); };
     const drawSoon = () => { if (sendT) return; sendT = setTimeout(sendDraw, Math.max(0, 100 - (Date.now() - lastSend))); };
     frame.addEventListener('pointerdown', e => {
       if (!drawing) return;
@@ -46661,8 +46668,9 @@ Object.assign(ACT, {
       if (moved || drawing) return;
       const el = e.target.closest('[data-act]');
       if (!el || !copy.contains(el)) return;
-      const d = el.dataset;
-      cmd({ type: 'click', act: d.act, id: d.id == null ? null : d.id, kind: d.kind == null ? null : d.kind, i: d.i == null ? null : d.i, n: d.n == null ? null : d.n });
+      const data = {};
+      for (const k in el.dataset) data[k] = el.dataset[k];
+      cmd({ type: 'click', data });
       Snd.play('tap');
     });
     let sy = null, sy0 = 0, moved = false, sT = 0;

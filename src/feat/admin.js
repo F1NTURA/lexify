@@ -163,6 +163,8 @@
     /* маскот админа, если он его прислал (иначе — свой) */
     const adminChar = m && m.fromChar && typeof CHAR_ART !== 'undefined' && CHAR_ART[m.fromChar] ? m.fromChar : S.team[0];
     const adminFit = m && m.fromChar && m.fromOutfit && typeof m.fromOutfit === 'object' ? m.fromOutfit : (m && m.fromChar ? {} : S.outfits[S.team[0]] || {});
+    const adminDance = (m && typeof m.fromDance === 'string' && /^[\w-]{1,24}$/.test(m.fromDance)) ? m.fromDance : (S.dance || 'sway');
+    const mascotHTML = `<span class="cel-actor actor dance-${adminDance}">${charSVG(adminChar, adminFit, { mood: 'happy' })}</span>`;
     if (type === 'coins') {
       const n = Math.round(+value);
       if (!(n > 0) || n > 1000000) return null;
@@ -180,7 +182,7 @@
     }
     if (type === 'msg') {
       if (!text) return null;
-      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: charSVG(adminChar, adminFit, { mood: 'happy' }), items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
+      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: mascotHTML, items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
     }
     return null;
   }
@@ -750,7 +752,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
   }
 
   async function send(p, body, what) {
-    const mascot = { fromChar: S.team[0], fromOutfit: S.outfits[S.team[0]] || {} };
+    const mascot = { fromChar: S.team[0], fromOutfit: S.outfits[S.team[0]] || {}, fromDance: S.dance || 'sway' };
     const msg = Object.assign({ from: adminName(), t: Date.now() }, mascot, body);
     const go = async () => {
       try {

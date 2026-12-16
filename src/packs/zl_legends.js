@@ -151,14 +151,15 @@
     zl_chemist: {
       body: '#E8C49E', dark: '#D0A77E', belly: null, cheek: null, eye: '#2B2B33',
       ears: (c, hat) => mir(`<circle cx="58" cy="104" r="11" fill="${c.body}"/><circle cx="59" cy="104" r="5" fill="${c.dark}"/>`)
-        + (hat ? '' : `<path d="M84 46C84 14 156 14 156 46Z" fill="#3A3340"/><path d="M48 50C80 36 160 36 192 50 160 62 80 62 48 50Z" fill="#2B2630"/><rect x="84" y="40" width="72" height="9" fill="#6B4A2E"/>`),
-      mask: () => brows('#5A4632', 82, 3, 18)
+        + (hat ? '' : `<path d="M50 50C82 36 158 36 190 50 158 62 82 62 50 50Z" fill="#2B2630"/><path d="M86 48Q86 28 120 28 154 28 154 48Z" fill="#3A3340"/><ellipse cx="120" cy="30" rx="34" ry="5" fill="#241F2A"/><rect x="86" y="42" width="68" height="8" fill="#6B4A2E"/>`),
+      mask: () => brows('#8A3A14', 82, 3, 18)
         + `<g fill="none" stroke="#2B2B33" stroke-width="3.5"><circle cx="98" cy="100" r="16"/><circle cx="142" cy="100" r="16"/></g>`
         + `<path d="M114 100q6-4 12 0M82 98 62 94M158 98l20-4" fill="none" stroke="#2B2B33" stroke-width="3.5" stroke-linecap="round"/>`
-        + `<path d="M103 113q17 8 34 0" fill="none" stroke="#9A5A2E" stroke-width="5" stroke-linecap="round"/>`
-        + `<path d="M107 124q13 7 26 0 2 15-13 24-15-9-13-24Z" fill="#9A5A2E"/>`,
+        + `<path d="M103 113q17 8 34 0" fill="none" stroke="#C2621F" stroke-width="5" stroke-linecap="round"/>`
+        + `<path d="M107 124q13 7 26 0 2 15-13 24-15-9-13-24Z" fill="#C2621F"/>`,
       nose: () => `<ellipse cx="120" cy="110" rx="4.5" ry="3.5" fill="#D4AF86"/>`,
       torso: (c, u) => `<g clip-path="url(#${u}b)"><rect x="70" y="150" width="100" height="80" fill="#3A3A44"/><path d="M110 150 120 172 130 150Z" fill="#2B2B33"/></g>`,
+      back: () => `<g transform="translate(190 198)"><rect x="-4" y="-16" width="8" height="13" rx="1.5" fill="#D7E6F0" fill-opacity=".5" stroke="#9FB3C0" stroke-width="1.5"/><path d="M-5-3 -9 10q-2 8 11 8t10-8L5-3Z" fill="#D7E6F0" fill-opacity=".35" stroke="#9FB3C0" stroke-width="1.5" stroke-linejoin="round"/><path d="M-7 3 -8 8q-1 6 10 6t9-6L4 3Z" fill="#3FC46A"/><rect x="-5" y="-19" width="10" height="4" rx="1.5" fill="#8A5E3A"/></g>`,
     },
 
     /* богач: цилиндр, монокль с цепочкой, закрученные усы, фрак с бабочкой */
@@ -180,9 +181,9 @@
       body: '#EDEFF2', dark: '#CDD2DA', belly: null, cheek: '#C86A4A', limb: '#9A6239', foot: '#2B2B33', line: '#D5DAE2',
       head: () => skin('#9A6239'),
       ears: (c, hat) => mir(`<circle cx="58" cy="104" r="11" fill="#9A6239"/><circle cx="59" cy="104" r="5" fill="#7A4A26"/>`)
-        + (hat ? '' : `<g transform="rotate(14 120 46)"><path d="M58 60C56 18 176 18 174 60 136 46 96 46 58 60Z" fill="#E5383B"/><path d="M116 52C156 42 206 50 226 72 188 62 148 62 114 70Z" fill="#C2282C"/><circle cx="116" cy="30" r="5" fill="#C2282C"/></g>`),
+        + (hat ? '' : `<path d="M96 28q24-6 48 0l-6-12q-18-5-36 0Z" fill="#248A3F"/><path d="M58 62C56 18 176 18 174 62 136 48 96 48 58 62Z" fill="#2FA84F"/><path d="M60 54q60-14 120 0" fill="none" stroke="#248A3F" stroke-width="3"/><rect x="108" y="46" width="24" height="18" rx="3" fill="#248A3F"/><g fill="#1F7A36"><circle cx="114" cy="52" r="1.4"/><circle cx="120" cy="52" r="1.4"/><circle cx="126" cy="52" r="1.4"/><circle cx="114" cy="58" r="1.4"/><circle cx="120" cy="58" r="1.4"/><circle cx="126" cy="58" r="1.4"/></g>`),
       nose: () => `<ellipse cx="120" cy="109" rx="4.5" ry="3.5" fill="#7A4A26"/>`,
-      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M98 140v70M142 140v70" stroke="#CDD2DA" stroke-width="3"/><path d="M90 150q30 40 60 0" fill="none" stroke="#E0A21C" stroke-width="4" stroke-linecap="round"/><path d="M90 150q30 40 60 0" fill="none" stroke="#FFD23F" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 5"/><rect x="112" y="166" width="16" height="12" rx="3" fill="#FFD23F" stroke="#E0A21C" stroke-width="1.5"/></g>`,
+      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M98 140v70M142 140v70" stroke="#CDD2DA" stroke-width="3"/><path d="M88 150q32 46 64 0" fill="none" stroke="#B87D0A" stroke-width="8" stroke-linecap="round"/><path d="M88 150q32 46 64 0" fill="none" stroke="#FFD23F" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 7"/><rect x="110" y="172" width="20" height="15" rx="4" fill="#FFD23F" stroke="#B87D0A" stroke-width="2"/><path d="M116 180h8" stroke="#B87D0A" stroke-width="2.5" stroke-linecap="round"/></g>`,
     },
 
     /* кот в сапогах: рыжий кот, шляпа с большим пером, высокие кожаные ботфорты
@@ -192,7 +193,8 @@
       ears: (c, hat) => mir(`<path d="M62 76 68 24 110 46Z" fill="${c.body}"/><path d="M72 62 75 38 97 48Z" fill="#FFC2CF"/>`)
         + (hat ? '' : `<path d="M48 54C44 8 164 2 172 42 152 34 88 38 48 54Z" fill="#7A4A22"/><path d="M48 54C84 70 162 64 182 44 170 62 70 74 48 54Z" fill="#6B4020"/><path d="M158 40C184 2 220-6 240 6 216 14 202 32 198 54 186 44 172 40 158 40Z" fill="#E5383B"/><path d="M162 40C184 12 212 4 230 12" fill="none" stroke="#B81B32" stroke-width="2.5" stroke-linecap="round"/>`),
       mask: () => `<path d="M118 42v16M104 46l3 13M134 46l-3 13" stroke="#E36E22" stroke-width="5" stroke-linecap="round"/>`,
-      nose: () => `<path d="M114.5 110h11l-5.5 6Z" fill="#E8748A"/>` + mir(`<path d="M72 114H50M73 121l-20 5" stroke="#8A5A2B" stroke-width="2" stroke-linecap="round" opacity=".55"/>`),
+      nose: () => `<path d="M114.5 110h11l-5.5 6Z" fill="#E8748A"/>` + mir(`<path d="M72 114H50M73 121l-20 5" stroke="#8A5A2B" stroke-width="2" stroke-linecap="round" opacity=".55"/>`)
+        + `<circle cx="92" cy="94" r="6" fill="#fff"/><circle cx="136" cy="94" r="6" fill="#fff"/><circle cx="104" cy="104" r="2.8" fill="#fff"/><circle cx="148" cy="104" r="2.8" fill="#fff"/>`,
       back: c => mir(`<path d="M94 216C84 212 86 222 94 228 90 234 100 236 108 230L104 216Z" fill="#8B5A2B"/><path d="M90 222h22" stroke="#5A3A18" stroke-width="2"/>`)
         + `<g transform="rotate(18 180 206)"><rect x="177" y="148" width="6" height="58" rx="2" fill="#C9CED8"/><path d="M177 150l3-9 3 9Z" fill="#DCE3EE"/><rect x="169" y="204" width="22" height="5" rx="2.5" fill="#FFC93C"/><rect x="177" y="208" width="6" height="13" rx="2" fill="#7A4A22"/></g>`,
     },
@@ -208,7 +210,8 @@
         + `<path d="M107 114q13 6 26 0" fill="none" stroke="#3A322A" stroke-width="4" stroke-linecap="round"/>`
         + `<path d="M109 127q11 5 22 0 1 13-11 20-12-7-11-20Z" fill="#3A322A"/>`,
       torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M78 138 120 196 162 138Z" fill="#F3F4F8"/><path d="M78 138 120 196 92 230H78ZM162 138 120 196 148 230h14Z" fill="#0F0F14"/><path d="M112 150 120 160 128 150 125 200 115 200Z" fill="#2B2B33"/><path d="M112 150 120 160 128 150 123 164 117 164Z" fill="#17171E"/></g>`,
-      back: () => `<g transform="translate(196 236)"><ellipse cx="0" cy="22" rx="18" ry="4" fill="#000" opacity=".12"/><path d="M-14 10C-16-6-6-12 2-12 12-12 16-4 16 8l-2 12h-8l-2-8h-8l-2 8h-7Z" fill="#C9A77C"/><ellipse cx="-13" cy="-2" rx="5" ry="8" fill="#B5916A"/><circle cx="2" cy="-4" r="4" fill="#2B2B33"/><circle cx="-1" cy="2" r="1.6" fill="#2B2B33"/></g>`,
+      back: () => `<g transform="translate(182 204)"><rect x="-3" y="-4" width="24" height="9" rx="2" fill="#23232B"/><rect x="19" y="-3" width="11" height="5" rx="1.5" fill="#15151A"/><rect x="-5" y="2" width="9" height="13" rx="2" fill="#2B2B33"/></g>`
+        + `<g transform="translate(198 238)"><ellipse cx="0" cy="22" rx="18" ry="4" fill="#000" opacity=".12"/><path d="M-13 10C-15-4-6-10 2-10 11-10 15-3 15 8l-2 12h-8l-1-8h-9l-1 8h-7Z" fill="#F3F0EA"/><path d="M-1-10C7-10 15-3 15 8l-2 10h-9l-1-6h-6Z" fill="#8A5E3A"/><ellipse cx="-14" cy="0" rx="5" ry="10" fill="#5A3A22"/><circle cx="3" cy="-6" r="4.5" fill="#5A3A22"/><circle cx="1" cy="0" r="1.6" fill="#2B2B33"/><ellipse cx="-3" cy="4" rx="2" ry="1.4" fill="#2B2B33"/></g>`,
     },
 
     /* тёмный капитан: синий костюм, красный плащ, светлые волосы с пробором,
@@ -221,8 +224,13 @@
       mask: () => brows('#8A6A2E', 86, 3, 16),
       nose: () => `<ellipse cx="120" cy="109" rx="4" ry="3.2" fill="#DBA87C"/>`
         + `<path d="M108 118q13 10 26 -1" fill="none" stroke="#7A2E3A" stroke-width="3.6" stroke-linecap="round"/>`,
-      torso: (c, u) => `<g clip-path="url(#${u}b)"><circle cx="120" cy="188" r="21" fill="#1F4299" stroke="#fff" stroke-width="3"/><path d="M124 173l-10 16h8l-8 16 18-20h-8l8-12Z" fill="#FFD23F"/></g>`,
-      back: () => `<path d="M88 150C44 196 42 240 50 268c24-10 116-10 140 0 8-28 6-72-38-118Z" fill="#E5383B"/><path d="M88 150C62 190 64 236 76 262M152 150c26 40 24 86 12 112" fill="none" stroke="#B81B32" stroke-width="3" opacity=".6"/>`,
+      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="${STAR}" transform="translate(120 182) scale(2.6)" fill="#fff"/><rect x="70" y="206" width="100" height="24" fill="#D7283B"/><rect x="70" y="214" width="100" height="5" fill="#fff"/></g>`,
+      back: () => {
+        const cape = 'M88 150C44 196 42 240 50 268c24-10 116-10 140 0 8-28 6-72-38-118Z';
+        const stripes = Array.from({ length: 13 }, (_, i) => i % 2 === 0 ? `<rect x="38" y="${(150 + i * 9.1).toFixed(1)}" width="166" height="9.2" fill="#D7283B"/>` : '').join('');
+        const stars = [0, 1, 2].flatMap(b => [0, 1, 2].map(a => `<circle cx="${56 + a * 18}" cy="${162 + b * 15}" r="2.1" fill="#fff"/>`)).join('');
+        return `<clipPath id="zldcC"><path d="${cape}"/></clipPath><g clip-path="url(#zldcC)"><rect x="38" y="150" width="166" height="124" fill="#F4F6FA"/>${stripes}<rect x="38" y="150" width="78" height="60" fill="#2B4A8F"/>${stars}</g><path d="${cape}" fill="none" stroke="#B0B6C2" stroke-width="2" opacity=".5"/>`;
+      },
     },
 
     /* бог войны: ЛЫСЫЙ, рыжая борода, БЕЛАЯ кожа с жирной КРАСНОЙ полосой через
@@ -231,14 +239,18 @@
       body: '#ECE0D4', dark: '#D2C2B2', belly: '#F6EEE5', cheek: null, line: '#DCCDBE', mouthW: 11, mouthDy: 2,
       ears: (c, hat) => mir(`<circle cx="58" cy="104" r="12" fill="${c.body}" stroke="${c.line}" stroke-width="2"/><circle cx="59" cy="104" r="6" fill="${c.dark}"/>`),
       mask: () => brows('#8A3A1E', 82, 4, 18)
-        + `<path d="M98 50 86 128" stroke="#C8321F" stroke-width="12" stroke-linecap="round"/>`
-        + `<path d="M98 50 86 128" stroke="#E5533A" stroke-width="4" stroke-linecap="round"/>`,
+        + `<path d="M100 48 84 130" stroke="#C8321F" stroke-width="17" stroke-linecap="round"/>`
+        + `<path d="M100 48 84 130" stroke="#E5533A" stroke-width="5" stroke-linecap="round"/>`
+        + `<path d="M150 70l-4 22" stroke="#B59A8A" stroke-width="2.5" stroke-linecap="round"/>`,
       nose: () => `<ellipse cx="120" cy="108" rx="6" ry="5" fill="#DCCBBA"/>`
         + `<path d="M100 112q20 10 40 0" fill="none" stroke="#C24A2C" stroke-width="6" stroke-linecap="round"/>`
         + `<path d="M84 118C82 148 98 170 120 170S158 148 156 118C148 128 140 128 132 126 126 134 114 134 108 126 100 128 92 128 84 118Z" fill="#C24A2C"/>`
         + `<path d="M96 138q24 14 48 0M104 154q16 8 32 0" fill="none" stroke="#A33A20" stroke-width="2.5" stroke-linecap="round"/>`,
-      back: () => mir(`<g><path d="M70 150 30 60" stroke="#6B7280" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 3"/><g transform="rotate(-24 30 60)"><rect x="25" y="20" width="10" height="46" rx="3" fill="#C9CED8"/><path d="M25 24l5-10 5 10Z" fill="#DCE3EE"/><rect x="19" y="64" width="22" height="5" rx="2.5" fill="#8A5E3A"/><rect x="26" y="68" width="8" height="12" rx="2" fill="#5A3A22"/></g></g>`),
-      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M98 144 92 220" stroke="#C8321F" stroke-width="11" stroke-linecap="round"/></g>`,
+      back: () => {
+        const blade = (x, y, ang) => `<g transform="rotate(${ang} ${x} ${y})"><rect x="${x - 5}" y="${y - 54}" width="10" height="50" rx="3" fill="#C9CED8"/><path d="M${x - 5} ${y - 50}l5-10 5 10Z" fill="#DCE3EE"/><rect x="${x - 11}" y="${y - 4}" width="22" height="5" rx="2.5" fill="#8A5E3A"/><rect x="${x - 4}" y="${y}" width="8" height="12" rx="2" fill="#5A3A22"/></g>`;
+        return `<path d="M88 150 174 72" stroke="#C8321F" stroke-width="3.5" stroke-dasharray="3 3" stroke-linecap="round"/><path d="M152 150 66 72" stroke="#C8321F" stroke-width="3.5" stroke-dasharray="3 3" stroke-linecap="round"/>` + blade(66, 72, -26) + blade(174, 72, 26);
+      },
+      torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M96 144 88 220" stroke="#C8321F" stroke-width="15" stroke-linecap="round"/></g>`,
     },
   });
 

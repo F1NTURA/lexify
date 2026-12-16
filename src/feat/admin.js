@@ -9,7 +9,7 @@
      ===================================================================== */
 
   const RM = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const PRANK_GAP = 120000;
+  const PRANK_GAP = 12000; /* пауза между приколами (тест 12 с; для релиза можно 120000) */
   let MOCK = false;
 
   const PRANKS = [
@@ -21,7 +21,7 @@
     { id: 'ban', name: 'Бан за читерство', text: 'Красный экран блокировки с таймером, через 10 с — «прощён»' },
   ];
   const PRANK = Object.fromEntries(PRANKS.map(p => [p.id, p]));
-  const pranksOn = () => !!S && S.set.pranks !== false;
+  const pranksOn = () => true; /* приколы нельзя отключить — всегда включены */
 
   /* ---------- стили ---------- */
   addCSS(`
@@ -665,7 +665,7 @@
      ===================================================================== */
   const renderStats0 = renderStats;
   renderStats = function () {
-    if (S && S.set.pranks === undefined) S.set.pranks = true;
+    if (S && S.set) S.set.pranks = true;
     if (S && S.set.watch === undefined) S.set.watch = true;
     renderStats0.apply(this, arguments);
   };

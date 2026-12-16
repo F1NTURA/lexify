@@ -203,10 +203,10 @@
       body: '#17171E', dark: '#0F0F14', belly: null, cheek: null, eye: '#2B2B33', mouthW: 7,
       head: () => skin('#E8C49E'),
       ears: (c, hat) => mir(`<circle cx="58" cy="104" r="11" fill="#E8C49E"/><circle cx="59" cy="104" r="5" fill="#D9A77E"/><path d="M62 112C72 120 72 134 66 146" fill="none" stroke="#2B2B33" stroke-width="2.5" stroke-linecap="round"/><circle cx="60" cy="110" r="3" fill="#33333D"/>`),
-      mask: () => brows('#4A3A2A', 85, 3, 16) + mir(`<path d="M74 118C72 134 82 150 96 156" fill="none" stroke="#3A322A" stroke-width="7" stroke-linecap="round"/>`),
+      mask: () => brows('#4A3A2A', 85, 3, 16) + mir(`<path d="M76 116C74 130 80 142 90 150" fill="none" stroke="#3A322A" stroke-width="5" stroke-linecap="round"/>`),
       nose: () => `<ellipse cx="120" cy="109" rx="4.5" ry="3.5" fill="#D4AF86"/>`
-        + `<path d="M98 124q22 14 44 0q1 16-16 24h-12q-17-8-16-24Z" fill="#3A322A"/>`
-        + `<path d="M104 122q16 8 32 0" fill="none" stroke="#3A322A" stroke-width="5" stroke-linecap="round"/>`,
+        + `<path d="M107 114q13 6 26 0" fill="none" stroke="#3A322A" stroke-width="4" stroke-linecap="round"/>`
+        + `<path d="M109 127q11 5 22 0 1 13-11 20-12-7-11-20Z" fill="#3A322A"/>`,
       torso: (c, u) => `<g clip-path="url(#${u}b)"><path d="M78 138 120 196 162 138Z" fill="#F3F4F8"/><path d="M78 138 120 196 92 230H78ZM162 138 120 196 148 230h14Z" fill="#0F0F14"/><path d="M112 150 120 160 128 150 125 200 115 200Z" fill="#2B2B33"/><path d="M112 150 120 160 128 150 123 164 117 164Z" fill="#17171E"/></g>`,
       back: () => `<g transform="translate(196 236)"><ellipse cx="0" cy="22" rx="18" ry="4" fill="#000" opacity=".12"/><path d="M-14 10C-16-6-6-12 2-12 12-12 16-4 16 8l-2 12h-8l-2-8h-8l-2 8h-7Z" fill="#C9A77C"/><ellipse cx="-13" cy="-2" rx="5" ry="8" fill="#B5916A"/><circle cx="2" cy="-4" r="4" fill="#2B2B33"/><circle cx="-1" cy="2" r="1.6" fill="#2B2B33"/></g>`,
     },

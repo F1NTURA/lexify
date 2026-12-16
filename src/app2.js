@@ -441,6 +441,12 @@ ${body}
 }
 
 /* ---------- листы покупки и вещи ---------- */
+/* NFT-подача вещи: переливающийся фон, лучи, блик и искры — чем реже, тем ярче */
+function nftCard(it) {
+  const spk = { c: 0, r: 4, e: 8, l: 14 }[it.rar] || 0;
+  const sparks = Array.from({ length: spk }, () => `<i class="nft-spark" style="left:${(8 + Math.random() * 84).toFixed(1)}%;top:${(8 + Math.random() * 84).toFixed(1)}%;animation-delay:${(Math.random() * 2.2).toFixed(2)}s"></i>`).join('');
+  return `<div class="nft-card nft-${it.rar}"><div class="nft-rays"></div><div class="nft-grid"></div>${sparks}<div class="nft-shine"></div><div class="nft-item">${itemThumb(it.id)}</div><div class="nft-tag rar-tag ${it.rar}">${RARITY[it.rar].name}</div></div>`;
+}
 function itemSheet(id) {
   const it = ITEM[id]; if (!it) return;
   const n = S.inv[id] || 0, of = outfit(S.sel), on = of[it.slot] === id, pr = priceOf(it);
@@ -456,7 +462,7 @@ function itemSheet(id) {
   } else if (!it.boss && !it.excl && it.shop !== false) {
     btns = `<div class="price-line">${COIN}${pr < it.price ? `<span class="old" style="font-size:18px">${it.price}</span>` : ''}<span>${nf(pr)}</span></div><button class="btn btn-primary btn-lg" data-act="buy" data-kind="item" data-id="${id}"${S.coins >= pr ? '' : ' disabled'}>${S.coins >= pr ? 'Купить' : `Не хватает ${nf(pr - S.coins)}`}</button>`;
   } else if (it.shop === false && !it.boss && !it.excl && !it.admin) btns = `<button class="btn btn-tint btn-lg" data-act="to-cases">Открыть кейсы</button>`;
-  sheet(`${tryOn(S.sel, Object.assign({}, of, { [it.slot]: id }), on ? 'happy' : 'wow')}<div class="center" style="display:flex;flex-direction:column;gap:6px;align-items:center"><h2 class="sheet-title">${esc(it.name)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center"><span class="rar-tag ${it.rar}">${RARITY[it.rar].name}</span>${n ? `<span class="rar-tag c">у тебя ×${n}</span>` : ''}${setInfo}</div>${where ? `<p class="sheet-text">${where}</p>` : ''}</div>${btns}<button class="btn btn-soft" data-act="close">Закрыть</button>`);
+  sheet(`${nftCard(it)}${tryOn(S.sel, Object.assign({}, of, { [it.slot]: id }), on ? 'happy' : 'wow')}<div class="center" style="display:flex;flex-direction:column;gap:6px;align-items:center"><h2 class="sheet-title">${esc(it.name)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center"><span class="rar-tag ${it.rar}">${RARITY[it.rar].name}</span>${n ? `<span class="rar-tag c">у тебя ×${n}</span>` : ''}${setInfo}</div>${where ? `<p class="sheet-text">${where}</p>` : ''}</div>${btns}<button class="btn btn-soft" data-act="close">Закрыть</button>`);
 }
 function buySheet(kind, id) {
   if (kind === 'item') return itemSheet(id);

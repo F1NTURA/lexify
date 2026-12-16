@@ -47060,11 +47060,14 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
 
   function itemSheet(cb) {
     const list = ITEMS.slice().sort((a, b) => RAR_N[b.rar] - RAR_N[a.rar] || a.name.localeCompare(b.name, 'ru'));
-    const sh = admSheet(`<h2 class="sheet-title">Выдать вещь</h2><input class="field" type="search" placeholder="Поиск вещи" aria-label="Поиск вещи" data-adm-iq autocomplete="off"><div class="adm-items" data-adm-grid></div><button class="btn btn-soft" data-act="close">Отмена</button>`);
+    const cats = [['all', 'Все']].concat(SLOTS.filter(s => list.some(i => i.slot === s.id)).map(s => [s.id, s.name]));
+    let cat = 'all';
+    const sh = admSheet(`<h2 class="sheet-title">Выдать вещь</h2><input class="field" type="search" placeholder="Поиск по названию" aria-label="Поиск вещи" data-adm-iq autocomplete="off"><div class="cats" data-adm-cats role="tablist">${cats.map(c => `<button class="cat" data-adm-cat="${c[0]}" aria-selected="${c[0] === 'all'}">${esc(c[1])}</button>`).join('')}</div><div class="adm-items" data-adm-grid></div><button class="btn btn-soft" data-act="close">Отмена</button>`);
     const grid = sh.querySelector('[data-adm-grid]'), q = sh.querySelector('[data-adm-iq]');
+    sh.querySelector('[data-adm-cats]').addEventListener('click', e => { const b = e.target.closest('[data-adm-cat]'); if (!b) return; cat = b.dataset.admCat; $$('[data-adm-cat]', sh).forEach(x => x.setAttribute('aria-selected', String(x === b))); draw(); });
     const draw = () => {
       const s = norm(q.value);
-      const f = list.filter(it => !s || norm(it.name).includes(s) || norm((RARITY[it.rar] || {}).name).includes(s)).slice(0, 90);
+      const f = list.filter(it => (cat === 'all' || it.slot === cat) && (!s || norm(it.name).includes(s) || norm((RARITY[it.rar] || {}).name).includes(s))).slice(0, 200);
       grid.innerHTML = f.length ? f.map(it => `<button class="it" data-adm-it="${esc(it.id)}" title="${esc((RARITY[it.rar] || {}).name || '')}"><i class="rar ${it.rar}"></i><span class="it-art">${itemThumb(it.id)}</span><span class="it-name">${esc(it.name)}</span></button>`).join('') : '<p class="adm-note" style="grid-column:1/-1">Ничего не нашлось</p>';
     };
     draw(); q.addEventListener('input', draw);

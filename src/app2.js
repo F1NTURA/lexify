@@ -42,7 +42,7 @@ const chestsReady = () => CHEST_TIERS.reduce((a, t) => a + (S.chests[t.id] || 0)
 const bestChest = () => (CHEST_TIERS.slice().reverse().find(t => S.chests[t.id] > 0) || CHEST_TIERS[0]).id;
 const sellPrice = it => Math.max(5, Math.round(it.price * 0.4));
 const priceRar = p => (p < 150 ? 'c' : p < 400 ? 'r' : p < 900 ? 'e' : 'l');
-const upgradable = it => it && !it.boss && !it.excl;
+const upgradable = it => it && !it.boss && !it.excl && !it.admin;
 
 /* ---------- костюмы ---------- */
 const SET_ITEMS = {};
@@ -134,7 +134,7 @@ function casePoolTest(cs, i) {
   if (cs.pool === 'cs:knife') return !!i.cs && i.knife;
   return cs.pool.includes(i.slot) && !i.cs;
 }
-const casePool = cs => ITEMS.filter(i => !i.boss && !i.excl && casePoolTest(cs, i));
+const casePool = cs => ITEMS.filter(i => !i.boss && !i.excl && !i.admin && casePoolTest(cs, i));
 
 /* ---------- сундуки ---------- */
 function chestsSheet() {
@@ -149,7 +149,7 @@ function openChestTier(tier, bought) {
   if (!bought) { if (!(S.chests[tier] > 0)) return; S.chests[tier]--; }
   S.stats.chests++;
   const coins = t.coins[0] + rnd(t.coins[1] - t.coins[0] + 1);
-  const item = Math.random() < t.item ? rollFrom(ITEMS.filter(i => !i.boss && !i.excl), t.odds) : null;
+  const item = Math.random() < t.item ? rollFrom(ITEMS.filter(i => !i.boss && !i.excl && !i.admin), t.odds) : null;
   if (item) invAdd(item.id);
   S.coins += coins; S.stats.earned += coins;
   mark('p');
@@ -339,6 +339,7 @@ function itemMeta(it) {
   if (on) return `<span class="it-meta onn">Надето</span>`;
   if (own(it.id)) return `<span class="it-meta own">Надеть${S.inv[it.id] > 1 ? ' · ×' + S.inv[it.id] : ''}</span>`;
   if (it.boss) return `<span class="it-meta own">${icon('target', 13)}Трофей</span>`;
+  if (it.admin) return `<span class="it-meta own">${icon('star', 13)}Админ</span>`;
   if (it.excl) return `<span class="it-meta own">${icon('flame', 13)}За серию</span>`;
   if (it.shop === false) return `<span class="it-meta own">${icon('lock', 13)}В кейсах</span>`;
   const pr = priceOf(it);
@@ -365,7 +366,8 @@ function shopGrid() {
   if (cat === 'skins') return `<div class="grid3">${CARD_SKINS.map(k => { const ow = S.skins.includes(k.id), on = S.skin === k.id; return `<button class="it${on ? ' on' : ''}" data-act="skin" data-id="${k.id}"><i class="rar ${k.rar}"></i><span class="it-art skinbox">${skinDemo(k.id)}</span><span class="it-name">${esc(k.name)}</span><span class="it-meta${on ? ' onn' : ow ? ' own' : ''}">${on ? 'Выбран' : ow ? 'Выбрать' : COIN + nf(k.price)}</span></button>`; }).join('')}</div>`;
   if (cat === 'fx') return `<div class="grid3">${ANSWER_FX.map(f => { const ow = S.fxs.includes(f.id), on = S.fx === f.id; return `<button class="it${on ? ' on' : ''}" data-act="fx" data-id="${f.id}"><i class="rar ${f.rar}"></i><span class="it-art icon fx-ic r-${f.rar}">${icon(f.id === 'basic' ? 'swap' : 'sparkle', 40)}</span><span class="it-name">${esc(f.name)}</span><span class="it-meta${on ? ' onn' : ow ? ' own' : ''}">${on ? 'Выбрана' : ow ? 'Выбрать' : COIN + nf(f.price)}</span></button>`; }).join('')}</div>`;
   if (cat === 'bonus') return `<div class="grid2">${BONUSES.filter(b => b.id !== 'chest').map(b => `<button class="it" data-act="buy-sheet" data-kind="bonus" data-id="${b.id}"><span class="it-art icon" style="aspect-ratio:2/1">${icon('snow', 44)}</span><span class="it-name">${esc(b.name)}</span><span class="it-meta">${COIN}${nf(b.price)}</span><span class="row-sub">у тебя: ${S.streak.freeze} из 2</span></button>`).join('')}</div>`;
-  const list = ITEMS.filter(i => i.slot === cat).sort((a, b) => shopOrder(a) - shopOrder(b));
+  const isAdm = !!(window.LexFB && window.LexFB.isAdmin && window.LexFB.isAdmin());
+  const list = ITEMS.filter(i => i.slot === cat && (!i.admin || own(i.id) || isAdm)).sort((a, b) => shopOrder(a) - shopOrder(b));
   return `<div class="grid3">${list.map(it => itemTile(it)).join('')}</div>`;
 }
 function shopHTML() {
@@ -444,6 +446,7 @@ function itemSheet(id) {
   const n = S.inv[id] || 0, of = outfit(S.sel), on = of[it.slot] === id, pr = priceOf(it);
   const setInfo = it.set ? (() => { const items = SET_ITEMS[it.set] || []; return `<span class="rar-tag set">Костюм «${esc(setName(it.set))}» · у тебя ${items.filter(i => own(i.id)).length} из ${items.length}</span>`; })() : '';
   const where = it.boss ? `Трофей за победу над боссом${(BOSSES.find(b => b.id === it.boss) || {}).name ? ' «' + esc(BOSSES.find(b => b.id === it.boss).name) + '»' : ''}.`
+    : it.admin ? 'Админская вещь: только у админа или как подарок от него.'
     : it.excl ? 'Эксклюзив: только награда за серию дней.'
     : it.shop === false ? 'Не продаётся. Выпадает из кейсов: ' + CASES.filter(cs => casePool(cs).includes(it)).map(cs => '«' + cs.name + '»').join(', ') + '.' : '';
   let btns = '';
@@ -452,7 +455,7 @@ function itemSheet(id) {
       + (upgradable(it) ? `<div class="row-btns"><button class="btn btn-soft" data-act="inv-sell" data-id="${id}">Продать за ${nf(sellPrice(it))}</button><button class="btn btn-tint" data-act="inv-up" data-id="${id}">В улучшение</button></div>` : '');
   } else if (!it.boss && !it.excl && it.shop !== false) {
     btns = `<div class="price-line">${COIN}${pr < it.price ? `<span class="old" style="font-size:18px">${it.price}</span>` : ''}<span>${nf(pr)}</span></div><button class="btn btn-primary btn-lg" data-act="buy" data-kind="item" data-id="${id}"${S.coins >= pr ? '' : ' disabled'}>${S.coins >= pr ? 'Купить' : `Не хватает ${nf(pr - S.coins)}`}</button>`;
-  } else if (it.shop === false && !it.boss && !it.excl) btns = `<button class="btn btn-tint btn-lg" data-act="to-cases">Открыть кейсы</button>`;
+  } else if (it.shop === false && !it.boss && !it.excl && !it.admin) btns = `<button class="btn btn-tint btn-lg" data-act="to-cases">Открыть кейсы</button>`;
   sheet(`${tryOn(S.sel, Object.assign({}, of, { [it.slot]: id }), on ? 'happy' : 'wow')}<div class="center" style="display:flex;flex-direction:column;gap:6px;align-items:center"><h2 class="sheet-title">${esc(it.name)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center"><span class="rar-tag ${it.rar}">${RARITY[it.rar].name}</span>${n ? `<span class="rar-tag c">у тебя ×${n}</span>` : ''}${setInfo}</div>${where ? `<p class="sheet-text">${where}</p>` : ''}</div>${btns}<button class="btn btn-soft" data-act="close">Закрыть</button>`);
 }
 function buySheet(kind, id) {

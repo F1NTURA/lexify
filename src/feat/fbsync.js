@@ -40,7 +40,15 @@
       }
     }, () => { /* нет доступа к inbox — правила старые, подарков просто не будет */ });
     if (window.LexLive) window.LexLive.attach(user.uid);
+    setTimeout(grantAdminItems, 2500);
     refresh();
+  }
+  /* админу — все админские вещи в гардероб */
+  function grantAdminItems() {
+    if (!isAdmin() || typeof ITEMS === 'undefined' || !S || !S.inv) return;
+    let n = 0;
+    for (const it of ITEMS) if (it.admin && !S.inv[it.id]) { if (typeof invAdd === 'function') { invAdd(it.id); n++; } }
+    if (n) { mark('p'); if (typeof toast === 'function') toast(`${icon('star', 18)}<span>Админские вещи в гардеробе · ${n}</span>`, 2800); }
   }
 
   /* ---------- сводка игрока для админки: users/{uid}, не чаще раза в 30 с ---------- */

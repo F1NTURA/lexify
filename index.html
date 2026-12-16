@@ -850,14 +850,10 @@ textarea.field { height: auto; padding: 12px 14px; resize: vertical; min-height:
 /* ---------- премиум-эффекты сцены: прожектор, голограмма, боке ---------- */
 .stage-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .stage-spot { position: absolute; inset: 0; background: radial-gradient(42% 56% at 50% 72%, rgba(255, 255, 255, .20), transparent 70%); animation: spot-breathe 6s ease-in-out infinite; }
-.stage-holo { position: absolute; inset: -40%; mix-blend-mode: overlay; opacity: .35;
-  background: linear-gradient(115deg, transparent 20%, rgba(120, 200, 255, .5) 38%, rgba(255, 150, 230, .5) 50%, rgba(160, 255, 200, .5) 62%, transparent 80%);
-  background-size: 300% 300%; animation: holo-move 9s ease-in-out infinite; }
 .stage-bokeh i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 70%); opacity: .0; animation: bokeh-rise 9s ease-in-out infinite; animation-delay: var(--d); filter: blur(.5px); }
 @keyframes spot-breathe { 50% { opacity: .65; } }
-@keyframes holo-move { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 @keyframes bokeh-rise { 0% { transform: translateY(14px) scale(.6); opacity: 0; } 25%, 70% { opacity: .55; } 100% { transform: translateY(-26px) scale(1); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .stage-spot, .stage-holo, .stage-bokeh i { animation: none; } .stage-holo { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .stage-spot, .stage-bokeh i { animation: none; } }
 
 </style>
 </head>
@@ -45022,7 +45018,7 @@ function stageHTML(o) {
       : `<div class="actor${o.anim ? ' ' + o.anim : ''}" data-id="${id}">${inner}</div>`;
   }).join('');
   const layers = HOOK.stage.map(f => { try { return f(o) || ''; } catch (e) { return ''; } }).join('');
-  const fx = `<div class="stage-fx"><div class="stage-spot"></div><div class="stage-holo"></div><div class="stage-bokeh">${Array.from({ length: 6 }, (_, i) => `<i style="left:${[12, 30, 52, 70, 84, 44][i]}%;top:${[30, 62, 24, 54, 38, 74][i]}%;--d:${(i * 1.7).toFixed(1)}s;--s:${[12, 20, 9, 16, 11, 22][i]}px"></i>`).join('')}</div></div>`;
+  const fx = `<div class="stage-fx"><div class="stage-spot"></div><div class="stage-bokeh">${Array.from({ length: 6 }, (_, i) => `<i style="left:${[12, 30, 52, 70, 84, 44][i]}%;top:${[30, 62, 24, 54, 38, 74][i]}%;--d:${(i * 1.7).toFixed(1)}s;--s:${[12, 20, 9, 16, 11, 22][i]}px"></i>`).join('')}</div></div>`;
   return `<div class="stage ${o.cls || ''}"${o.id ? ` id="${o.id}"` : ''}>${sceneSVG(S.scene)}${fx}${layers}<div class="actors n${order.length}">${actors}</div>${o.bubble ? `<div class="bubble">${esc(o.bubble)}</div>` : ''}${o.extra || ''}</div>`;
 }
 function refreshLine() {

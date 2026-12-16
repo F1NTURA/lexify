@@ -500,7 +500,7 @@ function stageHTML(o) {
       : `<div class="actor${o.anim ? ' ' + o.anim : ''}" data-id="${id}">${inner}</div>`;
   }).join('');
   const layers = HOOK.stage.map(f => { try { return f(o) || ''; } catch (e) { return ''; } }).join('');
-  const fx = `<div class="stage-fx"><div class="stage-spot"></div><div class="stage-holo"></div><div class="stage-bokeh">${Array.from({ length: 6 }, (_, i) => `<i style="left:${[12, 30, 52, 70, 84, 44][i]}%;top:${[30, 62, 24, 54, 38, 74][i]}%;--d:${(i * 1.7).toFixed(1)}s;--s:${[12, 20, 9, 16, 11, 22][i]}px"></i>`).join('')}</div></div>`;
+  const fx = `<div class="stage-fx"><div class="stage-spot"></div><div class="stage-bokeh">${Array.from({ length: 6 }, (_, i) => `<i style="left:${[12, 30, 52, 70, 84, 44][i]}%;top:${[30, 62, 24, 54, 38, 74][i]}%;--d:${(i * 1.7).toFixed(1)}s;--s:${[12, 20, 9, 16, 11, 22][i]}px"></i>`).join('')}</div></div>`;
   return `<div class="stage ${o.cls || ''}"${o.id ? ` id="${o.id}"` : ''}>${sceneSVG(S.scene)}${fx}${layers}<div class="actors n${order.length}">${actors}</div>${o.bubble ? `<div class="bubble">${esc(o.bubble)}</div>` : ''}${o.extra || ''}</div>`;
 }
 function refreshLine() {

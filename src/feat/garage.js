@@ -11,8 +11,8 @@
   'use strict';
   if (typeof HOOK === 'undefined' || typeof ACT === 'undefined') return;
 
-  const WIN = 2 * 3600000;          // окно контейнера
-  const NO_TIMEOUT = true;          // ТЕСТ: контейнер без ожидания, новый лот после каждого аукциона (для релиза — false)
+  const WIN = 60000;                // окно контейнера: 1 минута (на время теста; для релиза 2 * 3600000)
+  const NO_TIMEOUT = false;         // false: ждём окно (теперь 1 минута)
   const TURN = 8000;                // таймер торгов
   const CATS = [['paint', 'Покраска'], ['tint', 'Тонировка'], ['rims', 'Диски'], ['spoiler', 'Спойлер'], ['kit', 'Обвес'], ['neon', 'Неон']];
   const RAR_W = { c: 50, r: 30, e: 15, l: 5 };

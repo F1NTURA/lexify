@@ -5,6 +5,9 @@
      Вход через Google → прогресс хранится в Firestore: users/{uid}/data/{profile|w_<язык>}
      и синхронизируется между устройствами. Логику слияния берём из Cloud (app.js).
      Без firebase-config.js или в версии по ссылке Claude модуль ничего не делает.
+     Ещё: сводка игрока для админки (users/{uid}), входящие подарки и приколы
+     (users/{uid}/inbox — обрабатывает admin.js через window.LexInbox) и API для
+     админки window.LexFB. Админы — window.LEXIFY_ADMINS в firebase-config.js.
      ===================================================================== */
 
   /* просим браузер не удалять данные приложения при нехватке места */
@@ -16,18 +19,84 @@
   const inClaude = !!(window.claude && typeof window.claude.use === 'function');
   if (!cfg || !cfg.apiKey || !fb || inClaude) return;
 
-  let auth, db, user = null, unsub = null, busy = false;
+  let auth, db, user = null, unsub = null, unsubIn = null, busy = false;
   try { fb.initializeApp(cfg); auth = fb.auth(); db = fb.firestore(); } catch (e) { return; }
 
   function attach(u) {
     if (unsub) { try { unsub(); } catch (e) { /* уже */ } unsub = null; }
+    if (unsubIn) { try { unsubIn(); } catch (e) { /* уже */ } unsubIn = null; }
     user = u || null;
+    if (!user && window.LexLive) window.LexLive.attach(null);
     if (!user) { Cloud.col = null; Cloud.ready = false; Cloud.status = 'off'; Cloud.dirty.clear(); syncUI(); refresh(); return; }
     const col = db.collection('users').doc(user.uid).collection('data');
     Cloud.col = col; Cloud.ready = false; Cloud.status = 'wait'; syncUI();
-    unsub = col.onSnapshot(s => { Cloud.onSnap(s); refresh(); }, () => { Cloud.status = 'err'; Cloud.ready = false; syncUI(); });
+    unsub = col.onSnapshot(s => { Cloud.onSnap(s); refresh(); if (Cloud.ready) summarySoon(); }, () => { Cloud.status = 'err'; Cloud.ready = false; syncUI(); });
+    /* входящие: подарки, сообщения и приколы от админа */
+    unsubIn = db.collection('users').doc(user.uid).collection('inbox').onSnapshot(s => {
+      for (const ch of s.docChanges()) {
+        if (ch.type !== 'added' || !window.LexInbox) continue;
+        const ref = ch.doc.ref;
+        window.LexInbox.receive(ch.doc.id, ch.doc.data() || {}, () => ref.delete().catch(() => { /* удалим в следующий раз */ }));
+      }
+    }, () => { /* нет доступа к inbox — правила старые, подарков просто не будет */ });
+    if (window.LexLive) window.LexLive.attach(user.uid);
     refresh();
   }
+
+  /* ---------- сводка игрока для админки: users/{uid}, не чаще раза в 30 с ---------- */
+  let sumAt = 0, sumTimer = 0;
+  function summary() {
+    let total = 0, known = 0;
+    for (const l of allLangs()) for (const w of words(l.id).list) { total++; if (w.b >= 4) known++; }
+    const lv = levelInfo();
+    return {
+      name: (user.displayName || user.email || 'Игрок').slice(0, 60), photo: user.photoURL || '',
+      level: lv.L, title: lv.title, coins: Math.round(S.coins || 0), xp: Math.round(S.xp || 0),
+      streak: S.streak.n || 0, best: Math.max(S.streak.best || 0, S.streak.n || 0), words: total, known,
+      mainLang: S.mainLang || '', cefr: S.level || '', lastSeen: Date.now(), pranks: S.set.pranks !== false, watch: S.set.watch !== false,
+    };
+  }
+  async function writeSummary() {
+    clearTimeout(sumTimer); sumTimer = 0;
+    if (!user || !S) return;
+    sumAt = Date.now();
+    try { await db.collection('users').doc(user.uid).set(summary(), { merge: true }); } catch (e) { /* не страшно — попробуем позже */ }
+  }
+  function summarySoon() {
+    if (!user || sumTimer) return;
+    sumTimer = setTimeout(writeSummary, Math.max(1500, 30000 - (Date.now() - sumAt)));
+  }
+  const flush0 = Cloud.flush.bind(Cloud);
+  Cloud.flush = async function () { const r = await flush0(); if (user) summarySoon(); return r; };
+  setInterval(() => { if (user && !document.hidden) summarySoon(); }, 60000);
+
+  const isAdmin = () => !!(user && Array.isArray(window.LEXIFY_ADMINS) && window.LEXIFY_ADMINS.includes(user.uid));
+  window.LexFB = {
+    uid: () => (user ? user.uid : null),
+    name: () => (user ? user.displayName || user.email || 'Админ' : 'Админ'),
+    isAdmin,
+    async players() {
+      const s = await db.collection('users').orderBy('lastSeen', 'desc').limit(500).get();
+      return s.docs.map(d => Object.assign({ uid: d.id }, d.data()));
+    },
+    /* «Смотреть экран»: users/{uid}/live/{req|screen|cmd} */
+    liveSet: (uid, name, data) => db.collection('users').doc(uid).collection('live').doc(name).set(data),
+    liveSub: (uid, name, cb) => db.collection('users').doc(uid).collection('live').doc(name).onSnapshot(d => cb(d.exists ? d.data() : null), () => cb(null)),
+    async send(uids, msg) {
+      const list = Array.isArray(uids) ? uids : [uids];
+      for (let i = 0; i < list.length; i += 400) {
+        const b = db.batch();
+        for (const id of list.slice(i, i + 400)) b.set(db.collection('users').doc(id).collection('inbox').doc(), msg);
+        await b.commit();
+      }
+    },
+  };
+  const copyText = t => {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } finally { ta.remove(); }
+    return Promise.resolve();
+  };
   const refresh = () => { if (typeof UI !== 'undefined' && UI.tab === 'stats' && !UI.lang && typeof renderStats === 'function') renderStats(); };
   auth.onAuthStateChanged(attach);
   auth.getRedirectResult().catch(() => { /* вход не через перенаправление */ });
@@ -36,12 +105,16 @@
   window.acctRow = () => {
     if (user) {
       const name = user.displayName || user.email || 'аккаунт Google';
-      return `<div class="row"><span class="row-ic green">${icon('cloud', 19)}</span><div class="row-main"><div class="row-title">${esc(name)}</div><div class="row-sub">Прогресс сохраняется в облаке и есть на всех устройствах с этим входом</div></div><button class="btn btn-soft btn-sm" data-act="fb-out">Выйти</button></div>`;
+      return `<div class="row"><span class="row-ic green">${icon('cloud', 19)}</span><div class="row-main"><div class="row-title">${esc(name)}</div><div class="row-sub">Прогресс сохраняется в облаке и есть на всех устройствах с этим входом</div></div><button class="btn btn-soft btn-sm" data-act="fb-out">Выйти</button></div>`
+        + `<div class="row"><div class="row-main"><div class="row-sub">Твой UID: <code class="fb-uid">${esc(user.uid)}</code></div></div><button class="btn btn-soft btn-sm" data-act="fb-uid">Скопировать</button></div>`
+        + (isAdmin() && ACT['adm-open'] ? `<button class="row" data-act="adm-open"><span class="row-ic" style="background:var(--purple-soft);color:var(--purple-ink)">${icon('star', 19)}</span><span class="row-main"><span class="row-title">Админка</span><span class="row-sub" style="display:block">Игроки, подарки и приколы</span></span></button>` : '');
     }
     return `<button class="row" data-act="fb-in"><span class="row-ic">${icon('cloud', 19)}</span><span class="row-main"><span class="row-title">Войти через Google</span><span class="row-sub" style="display:block">Прогресс будет в облаке: не пропадёт и откроется на любом телефоне</span></span></button>`;
   };
 
+  addCSS('.fb-uid{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;color:var(--fg)}');
   Object.assign(ACT, {
+    'fb-uid': () => { if (!user) return; copyText(user.uid).then(() => toast(`${icon('copy', 18)}<span>UID скопирован</span>`), () => toast('Не получилось скопировать — выдели UID вручную')); },
     'fb-in': async () => {
       if (busy) return; busy = true;
       const prov = new fb.auth.GoogleAuthProvider();

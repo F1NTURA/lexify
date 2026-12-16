@@ -1,5 +1,15 @@
 /* Настройки Firebase для облачного прогресса (вход через Google).
-   Пока здесь null — приложение работает без облака, прогресс хранится в браузере.
-   Как заполнить — см. docs/FIREBASE.md. Эти ключи не секретные: доступ к данным
-   ограничивают правила Firestore (каждый видит только свой прогресс). */
-window.FIREBASE_CONFIG = null;
+   Эти ключи не секретные: доступ к данным ограничивают правила Firestore
+   (каждый видит только свой прогресс, писать «подарки» может только админ). */
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCXpsrYOwR7S8xwQwuPpN709AVZnQNtXqA",
+  authDomain: "lexify-40bc2.firebaseapp.com",
+  projectId: "lexify-40bc2",
+  storageBucket: "lexify-40bc2.firebasestorage.app",
+  messagingSenderId: "973537067144",
+  appId: "1:973537067144:web:6247959f370090e20c5f3d"
+};
+
+/* UID админов (через запятую, в кавычках). Свой UID видно в «Прогресс → Данные» после входа.
+   Тот же список впиши в правила Firestore (функция isAdmin) — см. docs/FIREBASE.md. */
+window.LEXIFY_ADMINS = [];

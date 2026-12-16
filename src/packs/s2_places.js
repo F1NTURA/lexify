@@ -368,8 +368,10 @@
       + R(0, 172, 400, 48, '#262D42') + L('M0 192h400M100 172l-20 48M300 172l20 48', '#33405E', 2),
 
     s2_moon: u => sky(u, '#04050E', '#161C40')
+      + `<style>@keyframes ${u}sat{0%{transform:translate(-50px,0)}100%{transform:translate(460px,20px)}}.${u}sat{animation:${u}sat 20s linear infinite}</style>`
       + stars([[20, 20], [60, 64], [100, 18], [140, 50], [180, 26], [220, 80], [250, 20], [380, 90], [40, 110], [120, 96], [360, 120], [270, 110], [200, 50]])
       + A('shoot', L('M200 20l22-9', '#fff', 2))
+      + `<g class="${u}sat"><g transform="translate(0 38)"><rect x="-3" y="-2" width="6" height="4" fill="#C9CED8"/><rect x="-11" y="-1.5" width="6" height="3" fill="#2B6F8E"/><rect x="5" y="-1.5" width="6" height="3" fill="#2B6F8E"/><circle class="blink-led" cx="0" cy="-4" r="1.6" fill="#FF453A"/></g></g>`
       + C(318, 52, 26, '#9FD8FF', { opacity: 0.2 }) + C(318, 52, 24, '#3D7BFF') + P('M302 40q8-8 16-2t2 12-10 4-8-6Zm22 18q8-4 12 2t-2 10-10-4Z', '#4FC36E') + A('drift', L('M300 58q6-3 12 0M322 34q6-3 12 0', '#fff', 2.5, { opacity: 0.8 }))
       + P('M0 150q40-16 90-8t100-4 110-10 100 6v40H0Z', '#7E8396')
       + P('M0 164q100-12 200-4t200-4v64H0Z', '#BFC3CF')
@@ -401,7 +403,7 @@
       + A('drift d2', E(280, 60, 140, 56, `url(#${u}c)`) + E(200, 110, 160, 50, `url(#${u}v)`))
       + stars([[20, 16], [50, 90], [90, 30], [130, 120], [160, 60], [210, 20], [240, 140], [280, 100], [320, 30], [360, 80], [380, 150], [30, 150], [190, 84], [250, 52], [100, 150], [300, 160]])
       + sparkle(70, 50, 1.4, '#FFE9FF', 0) + sparkle(260, 34, 1.2, '#D9FBFF', 1) + sparkle(340, 110, 1, '#fff', 2)
-      + C(330, 40, 14, '#B79CFF') + E(330, 40, 24, 5, 'none', { stroke: '#FFD3F0', 'stroke-width': 2.5, transform: 'rotate(-16 330 40)' })
+      + C(330, 40, 14, '#B79CFF') + A('spin', E(330, 40, 24, 5, 'none', { stroke: '#FFD3F0', 'stroke-width': 2.5, transform: 'rotate(-16 330 40)' }))
       + A('shoot', L('M220 30l30-12', '#fff', 2))
       + P('M0 172q60-10 120-4t160 0 120-6v58H0Z', '#3B2F5E') + E(80, 196, 30, 6, '#2E2450') + E(300, 206, 40, 7, '#2E2450')
       + A('glow', E(56, 168, 34, 12, '#5EF2FF', { opacity: 0.18 })) + A('glow', E(340, 166, 34, 12, '#FF7AB6', { opacity: 0.18 }))

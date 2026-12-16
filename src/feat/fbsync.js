@@ -181,6 +181,7 @@
     'fb-in': async () => {
       if (busy) return; busy = true;
       const prov = new fb.auth.GoogleAuthProvider();
+      prov.setCustomParameters({ prompt: 'select_account' });   // всегда даём выбрать аккаунт
       try { await auth.signInWithPopup(prov); toast(`${icon('cloud', 18)}<span>Вход выполнен — синхронизирую прогресс</span>`, 2600); }
       catch (e) {
         const code = (e && e.code) || '';
@@ -191,6 +192,7 @@
     },
     'fb-out': () => confirmSheet('Выйти из аккаунта?', 'Прогресс останется и на этом устройстве, и в облаке. Войдёшь снова — всё подтянется.', 'Выйти', async () => {
       try { await Cloud.flush(); } catch (e) { /* что успели */ }
+      try { if (window.google && window.google.accounts && window.google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) { /* нет GIS */ }
       try { await auth.signOut(); } catch (e) { /* уже */ }
       toast('Вы вышли из аккаунта');
     }),

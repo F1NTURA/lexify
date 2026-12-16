@@ -46622,12 +46622,15 @@ Object.assign(ACT, {
       copy.style.width = last.w + 'px'; copy.style.height = last.h + 'px'; copy.style.setProperty('--k', k);
     };
     const setScroll = y => { const sc = copy.querySelector('.screen'); if (sc) sc.scrollTop = y; };
+    let prevHtml = '', localScrollAt = 0;
     const un = lsub(target, 'screen', d => {
       if (closed || !d || typeof d.html !== 'string') return;
       last = { w: +d.w || 390, h: +d.h || 800, scroll: +d.scroll || 0 };
       gotAt = Date.now();
-      copy.innerHTML = d.html; wait.hidden = true;
-      fit(); setScroll(last.scroll);
+      /* перерисовываем копию только когда разметка реально изменилась — иначе прокрутка дёргается */
+      if (d.html !== prevHtml) { const keep = copy.querySelector('.screen'); const sv = keep ? keep.scrollTop : null; prevHtml = d.html; copy.innerHTML = d.html; fit(); if (sv != null && Date.now() - localScrollAt < 1500) setScroll(sv); else setScroll(last.scroll); }
+      else if (Date.now() - localScrollAt > 1500) setScroll(last.scroll);
+      wait.hidden = true;
       air.className = 'adm-air'; air.innerHTML = '<i></i>В эфире';
     });
     const stale = setInterval(() => {
@@ -46676,9 +46679,10 @@ Object.assign(ACT, {
     let sy = null, sy0 = 0, moved = false, sT = 0;
     const scrollTo = y => {
       const sc = copy.querySelector('.screen'); if (!sc) return;
-      sc.scrollTop = Math.max(0, y);
+      sc.scrollTop = Math.max(0, y);                 // мгновенно в копии
       if (last) last.scroll = sc.scrollTop;
-      clearTimeout(sT); sT = setTimeout(() => cmd({ type: 'scroll', y: Math.round(sc.scrollTop) }), 150);
+      localScrollAt = Date.now();                     // не даём снимку перебить наш скролл
+      clearTimeout(sT); sT = setTimeout(() => cmd({ type: 'scroll', y: Math.round(sc.scrollTop) }), 120);
     };
     frame.addEventListener('wheel', e => { e.preventDefault(); if (drawing) return; const sc = copy.querySelector('.screen'); if (sc) scrollTo(sc.scrollTop + e.deltaY / k); }, { passive: false });
     frame.addEventListener('pointerdown', e => { if (drawing || e.pointerType === 'mouse') return; const sc = copy.querySelector('.screen'); sy = e.clientY; sy0 = sc ? sc.scrollTop : 0; moved = false; });

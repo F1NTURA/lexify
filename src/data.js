@@ -51,6 +51,8 @@ const SLOTS = [
   { id: 'feet', name: 'Обувь', vb: '74 214 92 62' },
   { id: 'hand', name: 'В руке', vb: '146 142 84 96' },
   { id: 'back', name: 'Спина', vb: '-6 100 252 180' },
+  { id: 'wings', name: 'Крылья', vb: '-6 70 252 200' },
+  { id: 'aura', name: 'Нимб', vb: '56 -58 128 120' },
 ];
 
 const ITEMS = [

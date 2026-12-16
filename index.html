@@ -882,6 +882,8 @@ const SLOTS = [
   { id: 'feet', name: 'Обувь', vb: '74 214 92 62' },
   { id: 'hand', name: 'В руке', vb: '146 142 84 96' },
   { id: 'back', name: 'Спина', vb: '-6 100 252 180' },
+  { id: 'wings', name: 'Крылья', vb: '-6 70 252 200' },
+  { id: 'aura', name: 'Нимб', vb: '56 -58 128 120' },
 ];
 
 const ITEMS = [
@@ -1240,7 +1242,7 @@ function charSVG(id, outfit, o) {
     + `<defs><clipPath id="${u}b"><rect x="78" y="140" width="84" height="90" rx="38"/></clipPath><clipPath id="${u}h">${headEl}</clipPath></defs>`
     + `<ellipse class="chr-shadow" cx="120" cy="268" rx="58" ry="8" fill="#000" opacity=".13"/>`
     + `<g class="chr-all">`
-    + `<g class="chr-bk">${art('back', 'back')}</g>`
+    + `<g class="chr-bk">${art('wings', 'back')}${art('wings')}${art('back', 'back')}</g>`
     + (c.back ? c.back(c) : '')
     + `<g class="chr-arm-l">${arm('M86 167 61 202')}${sleeve(-1)}<g transform="translate(66 193) rotate(34.4)">${art('watch')}</g></g>`
     + `<g class="chr-arm-r">${arm('M154 167 179 202')}${sleeve(1)}<g transform="translate(174 193) rotate(-34.4)">${art('wrist')}</g>${art('hand')}</g>`
@@ -1267,6 +1269,7 @@ function charSVG(id, outfit, o) {
     + art('head')
     + `</g>`
     + art('neck')
+    + art('aura')
     + `</g></svg>`;
 }
 
@@ -6866,23 +6869,23 @@ ACHS.push(
     { id: 'za_void_crown', slot: 'head', name: 'Звёздная корона Бездны', price: 2000, set: 'adm_void', vb: '38 -10 164 96', ...A },
     { id: 'za_void_robe', slot: 'top', name: 'Космическое одеяние Бездны', price: 1800, set: 'adm_void', ...A },
     { id: 'za_void_cloak', slot: 'back', name: 'Плащ-галактика', price: 2200, set: 'adm_void', vb: '34 134 172 146', ...A },
-    { id: 'za_void_wings', slot: 'back', name: 'Крылья из теней', price: 2100, set: 'adm_void', ...A },
+    { id: 'za_void_wings', slot: 'wings', name: 'Крылья из теней', price: 2100, set: 'adm_void', ...A },
     { id: 'za_void_eyes', slot: 'eyes', name: 'Светящиеся глаза Бездны', price: 1500, set: 'adm_void', vb: '74 80 92 40', ...A },
     /* костюм «Сияние» */
-    { id: 'za_aur_halo', slot: 'head', name: 'Нимб северного сияния', price: 1800, set: 'adm_aurora', vb: '40 -24 160 92', ...A },
+    { id: 'za_aur_halo', slot: 'aura', name: 'Нимб северного сияния', price: 1800, set: 'adm_aurora', vb: '40 -24 160 92', ...A },
     { id: 'za_aur_robe', slot: 'top', name: 'Переливающееся одеяние', price: 1800, set: 'adm_aurora', ...A },
     { id: 'za_aur_cloak', slot: 'back', name: 'Плащ-лента сияния', price: 2100, set: 'adm_aurora', vb: '30 134 180 146', ...A },
-    { id: 'za_aur_wings', slot: 'back', name: 'Крылья света', price: 2100, set: 'adm_aurora', ...A },
+    { id: 'za_aur_wings', slot: 'wings', name: 'Крылья света', price: 2100, set: 'adm_aurora', ...A },
     { id: 'za_aur_boots', slot: 'feet', name: 'Сияющие сапоги', price: 1400, set: 'adm_aurora', vb: '72 214 96 60', ...A },
     /* костюм «Золото богов» */
     { id: 'za_gold_crown', slot: 'head', name: 'Корона богов', price: 2500, set: 'adm_gold', vb: '28 -46 184 158', ...A },
     { id: 'za_gold_armor', slot: 'top', name: 'Золотой доспех богов', price: 2300, set: 'adm_gold', ...A },
-    { id: 'za_gold_wings', slot: 'back', name: 'Золотые крылья', price: 2300, set: 'adm_gold', ...A },
-    { id: 'za_gold_halo', slot: 'head', name: 'Нимб-фейерверк', price: 2000, set: 'adm_gold', vb: '40 -36 160 100', ...A },
+    { id: 'za_gold_wings', slot: 'wings', name: 'Золотые крылья', price: 2300, set: 'adm_gold', ...A },
+    { id: 'za_gold_halo', slot: 'aura', name: 'Нимб-фейерверк', price: 2000, set: 'adm_gold', vb: '40 -36 160 100', ...A },
     { id: 'za_gold_boots', slot: 'feet', name: 'Золотые сапоги богов', price: 1600, set: 'adm_gold', vb: '72 214 96 60', ...A },
     /* отдельные админские аксессуары */
     { id: 'za_crown_admin', slot: 'head', name: 'Корона «ADMIN»', price: 1900, vb: '38 -6 164 92', ...A },
-    { id: 'za_halo_crown', slot: 'head', name: 'Нимб-корона админа', price: 1700, vb: '40 -20 160 90', ...A },
+    { id: 'za_halo_crown', slot: 'aura', name: 'Нимб-корона админа', price: 1700, vb: '40 -20 160 90', ...A },
     { id: 'za_visor_mod', slot: 'eyes', name: 'Визор «MOD»', price: 1300, vb: '54 80 132 42', ...A },
     { id: 'za_scepter', slot: 'hand', name: 'Молот модератора', price: 2000, vb: '150 118 96 100', ...A },
     { id: 'za_badge', slot: 'neck', name: 'Бейдж «ADMIN»', price: 1100, vb: '86 142 68 58', ...A },
@@ -45935,7 +45938,7 @@ function shopGrid() {
 function shopHTML() {
   const deal = S.daily.deal && !S.daily.dealBought && !own(S.daily.deal) ? ITEM[S.daily.deal] : null;
   return `${deal ? `<button class="deal" data-act="item-info" data-id="${deal.id}"><span class="deal-art">${itemThumb(deal.id)}</span><span class="deal-main"><span class="deal-h">Витрина дня · −40%</span><span class="row-title" style="display:block">${esc(deal.name)}</span><span class="row-sub">до полуночи</span></span><span class="it-meta">${COIN}<span class="old">${deal.price}</span>${nf(priceOf(deal))}</span></button>` : ''}
-<div class="cats" role="tablist">${SHOP_CATS.map(c => `<button class="cat" role="tab" data-act="cat" data-id="${c[0]}" aria-selected="${UI.cat === c[0]}">${c[1]}</button>`).join('')}</div>
+<div class="cats" role="tablist">${SHOP_CATS.filter(c => !SLOT_NAME[c[0]] || ITEMS.some(i => i.slot === c[0] && (!i.admin || own(i.id) || (window.LexFB && window.LexFB.isAdmin && window.LexFB.isAdmin())))).map(c => `<button class="cat" role="tab" data-act="cat" data-id="${c[0]}" aria-selected="${UI.cat === c[0]}">${c[1]}</button>`).join('')}</div>
 ${shopGrid()}
 <p class="foot legend">${Object.keys(RARITY).map(k => `<span><i class="rar ${k}"></i>${RARITY[k].name}</span>`).join('')}<span><i class="set-dot"></i>Часть костюма</span></p>`;
 }
@@ -46467,16 +46470,19 @@ Object.assign(ACT, {
       prankQ.push({ id, kind: m.value, from, text, finish });
       return;
     }
-    const gift = giftScreen(type, m.value, from, text);
+    const gift = giftScreen(type, m.value, from, text, m);
     if (!gift) { finish(); return; }
     const done = () => { gift.apply(); mark('p'); finish(); if (!(typeof T !== 'undefined' && T.on)) render(); };
     if (window.epicScreen) window.epicScreen(Object.assign({}, gift.screen, { onDone: done }));
     else { done(); toast(`${icon('gift', 18)}<span>${esc(gift.screen.l2)}</span>`, 3000); }
   }
 
-  function giftScreen(type, value, from, text) {
+  function giftScreen(type, value, from, text, m) {
     const extra = text ? [[icon('edit', 20), text]] : [];
     const fromIt = [icon('star', 20), 'От: ' + from];
+    /* маскот админа, если он его прислал (иначе — свой) */
+    const adminChar = m && m.fromChar && typeof CHAR_ART !== 'undefined' && CHAR_ART[m.fromChar] ? m.fromChar : S.team[0];
+    const adminFit = m && m.fromChar && m.fromOutfit && typeof m.fromOutfit === 'object' ? m.fromOutfit : (m && m.fromChar ? {} : S.outfits[S.team[0]] || {});
     if (type === 'coins') {
       const n = Math.round(+value);
       if (!(n > 0) || n > 1000000) return null;
@@ -46494,7 +46500,7 @@ Object.assign(ACT, {
     }
     if (type === 'msg') {
       if (!text) return null;
-      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: charSVG(S.team[0], S.outfits[S.team[0]] || {}, { mood: 'happy' }), items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
+      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: charSVG(adminChar, adminFit, { mood: 'happy' }), items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
     }
     return null;
   }
@@ -47064,7 +47070,8 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
   }
 
   async function send(p, body, what) {
-    const msg = Object.assign({ from: adminName(), t: Date.now() }, body);
+    const mascot = { fromChar: S.team[0], fromOutfit: S.outfits[S.team[0]] || {} };
+    const msg = Object.assign({ from: adminName(), t: Date.now() }, mascot, body);
     const go = async () => {
       try {
         if (MOCK) {

@@ -144,7 +144,7 @@ function charSVG(id, outfit, o) {
     + `<defs><clipPath id="${u}b"><rect x="78" y="140" width="84" height="90" rx="38"/></clipPath><clipPath id="${u}h">${headEl}</clipPath></defs>`
     + `<ellipse class="chr-shadow" cx="120" cy="268" rx="58" ry="8" fill="#000" opacity=".13"/>`
     + `<g class="chr-all">`
-    + `<g class="chr-bk">${art('back', 'back')}</g>`
+    + `<g class="chr-bk">${art('wings', 'back')}${art('wings')}${art('back', 'back')}</g>`
     + (c.back ? c.back(c) : '')
     + `<g class="chr-arm-l">${arm('M86 167 61 202')}${sleeve(-1)}<g transform="translate(66 193) rotate(34.4)">${art('watch')}</g></g>`
     + `<g class="chr-arm-r">${arm('M154 167 179 202')}${sleeve(1)}<g transform="translate(174 193) rotate(-34.4)">${art('wrist')}</g>${art('hand')}</g>`
@@ -171,6 +171,7 @@ function charSVG(id, outfit, o) {
     + art('head')
     + `</g>`
     + art('neck')
+    + art('aura')
     + `</g></svg>`;
 }
 

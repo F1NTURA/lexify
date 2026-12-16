@@ -373,7 +373,7 @@ function shopGrid() {
 function shopHTML() {
   const deal = S.daily.deal && !S.daily.dealBought && !own(S.daily.deal) ? ITEM[S.daily.deal] : null;
   return `${deal ? `<button class="deal" data-act="item-info" data-id="${deal.id}"><span class="deal-art">${itemThumb(deal.id)}</span><span class="deal-main"><span class="deal-h">Витрина дня · −40%</span><span class="row-title" style="display:block">${esc(deal.name)}</span><span class="row-sub">до полуночи</span></span><span class="it-meta">${COIN}<span class="old">${deal.price}</span>${nf(priceOf(deal))}</span></button>` : ''}
-<div class="cats" role="tablist">${SHOP_CATS.map(c => `<button class="cat" role="tab" data-act="cat" data-id="${c[0]}" aria-selected="${UI.cat === c[0]}">${c[1]}</button>`).join('')}</div>
+<div class="cats" role="tablist">${SHOP_CATS.filter(c => !SLOT_NAME[c[0]] || ITEMS.some(i => i.slot === c[0] && (!i.admin || own(i.id) || (window.LexFB && window.LexFB.isAdmin && window.LexFB.isAdmin())))).map(c => `<button class="cat" role="tab" data-act="cat" data-id="${c[0]}" aria-selected="${UI.cat === c[0]}">${c[1]}</button>`).join('')}</div>
 ${shopGrid()}
 <p class="foot legend">${Object.keys(RARITY).map(k => `<span><i class="rar ${k}"></i>${RARITY[k].name}</span>`).join('')}<span><i class="set-dot"></i>Часть костюма</span></p>`;
 }

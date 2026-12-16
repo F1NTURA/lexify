@@ -150,16 +150,19 @@
       prankQ.push({ id, kind: m.value, from, text, finish });
       return;
     }
-    const gift = giftScreen(type, m.value, from, text);
+    const gift = giftScreen(type, m.value, from, text, m);
     if (!gift) { finish(); return; }
     const done = () => { gift.apply(); mark('p'); finish(); if (!(typeof T !== 'undefined' && T.on)) render(); };
     if (window.epicScreen) window.epicScreen(Object.assign({}, gift.screen, { onDone: done }));
     else { done(); toast(`${icon('gift', 18)}<span>${esc(gift.screen.l2)}</span>`, 3000); }
   }
 
-  function giftScreen(type, value, from, text) {
+  function giftScreen(type, value, from, text, m) {
     const extra = text ? [[icon('edit', 20), text]] : [];
     const fromIt = [icon('star', 20), 'От: ' + from];
+    /* маскот админа, если он его прислал (иначе — свой) */
+    const adminChar = m && m.fromChar && typeof CHAR_ART !== 'undefined' && CHAR_ART[m.fromChar] ? m.fromChar : S.team[0];
+    const adminFit = m && m.fromChar && m.fromOutfit && typeof m.fromOutfit === 'object' ? m.fromOutfit : (m && m.fromChar ? {} : S.outfits[S.team[0]] || {});
     if (type === 'coins') {
       const n = Math.round(+value);
       if (!(n > 0) || n > 1000000) return null;
@@ -177,7 +180,7 @@
     }
     if (type === 'msg') {
       if (!text) return null;
-      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: charSVG(S.team[0], S.outfits[S.team[0]] || {}, { mood: 'happy' }), items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
+      return { apply: () => {}, screen: { l1: 'Сообщение', l2: from, sub: text, hue: 'blue', art: charSVG(adminChar, adminFit, { mood: 'happy' }), items: [[icon('star', 20), 'Сообщение от админа']], button: 'Понятно' } };
     }
     return null;
   }
@@ -747,7 +750,8 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
   }
 
   async function send(p, body, what) {
-    const msg = Object.assign({ from: adminName(), t: Date.now() }, body);
+    const mascot = { fromChar: S.team[0], fromOutfit: S.outfits[S.team[0]] || {} };
+    const msg = Object.assign({ from: adminName(), t: Date.now() }, mascot, body);
     const go = async () => {
       try {
         if (MOCK) {

@@ -651,11 +651,6 @@
     if (S && S.set.pranks === undefined) S.set.pranks = true;
     if (S && S.set.watch === undefined) S.set.watch = true;
     renderStats0.apply(this, arguments);
-    if (!window.LexFB && !MOCK) return;
-    const h = $$('#scr-stats h2.h2').find(x => x.textContent.trim() === 'Настройки');
-    const g = h && h.parentElement.querySelector('.group');
-    if (!g) return;
-    g.insertAdjacentHTML('beforeend', `<div class="row"><div class="row-main"><div class="row-title">Приколы от админа</div><div class="row-sub">Безобидные шутки на пару секунд. Подарки приходят всегда</div></div><button class="switch" role="switch" aria-checked="${S.set.pranks !== false}" aria-label="Приколы от админа" data-act="toggle" data-key="pranks"></button></div>`);
   };
 
   /* =====================================================================

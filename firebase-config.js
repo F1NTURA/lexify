@@ -12,4 +12,4 @@ window.FIREBASE_CONFIG = {
 
 /* UID админов (через запятую, в кавычках). Свой UID видно в «Прогресс → Данные» после входа.
    Тот же список впиши в правила Firestore (функция isAdmin) — см. docs/FIREBASE.md. */
-window.LEXIFY_ADMINS = [];
+window.LEXIFY_ADMINS = ["U7mGFgtXR6fMeOp8uIc3fJ2SdDz2"];

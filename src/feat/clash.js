@@ -31,31 +31,33 @@
   const SUDDEN = 30;            // последние N сек — внезапная смерть (двойной урон)
   const ELIX_MAX = 10;
   const ELIX_START = 6;
-  const ELIX_OK = 3;            // эликсир за верный ответ
-  const ELIX_NO = 1;           // эликсир за неверный ответ (мало)
+  const ELIX_OK = 4;           // эликсир за верный ответ (копим)
+  const ELIX_BAD = 3;          // штраф: сколько эликсира СНИМАЕТ неверный ответ
   const MAX_UNITS = 26;        // предохранитель по числу отрядов на сторону
   const LANES = [28, 72];      // центр линий, % по ширине
 
   // по уровням сложности: лёгкий, средний, сложный, очень сложный
   const LV_NAME = ['Лёгкий', 'Средний', 'Сложный', 'Очень сложный'];
-  const E_RATE = [0.34, 0.48, 0.66, 0.90];   // эликсир бота в секунду
-  const E_MULT = [0.80, 1.00, 1.18, 1.35];   // множитель силы отрядов бота
-  const BOT_INT = [2.1, 1.5, 1.0, 0.65];     // как часто бот думает, сек
-  const DEF_PROB = [0.40, 0.65, 0.82, 0.96]; // вероятность, что бот защищается
+  const E_RATE = [0.72, 0.98, 1.28, 1.65];   // эликсир бота в секунду — быстрый поток отрядов
+  const E_MULT = [0.85, 1.00, 1.15, 1.32];   // множитель силы отрядов бота
+  const BOT_INT = [1.05, 0.80, 0.58, 0.42];  // как часто бот принимает решение, сек — агрессивно
+  const DEF_PROB = [0.45, 0.62, 0.78, 0.92]; // вероятность, что бот защищается, а не пушит
+  const BURST_PROB = [0.25, 0.4, 0.55, 0.7]; // шанс выставить сразу две карты (волна давления)
 
-  // отряды. speed — %/сек по высоте поля; range/радиусы — в % высоты
+  // отряды. speed — %/сек по высоте поля; range/радиусы — в % высоты.
+  // Урон и HP подняты, башни ослаблены — пуш реально ломает башни.
   const UNIT = {
-    swarm:  { name: 'Рой',      role: 'Быстрый', cost: 2, count: 3, hp: 38,  dmg: 17, iv: 0.7, speed: 15, range: 5,  sz: 24, ic: 'star',   col: '#30D158', targetsTowers: false },
-    archer: { name: 'Лучница',  role: 'Стрелок', cost: 3, count: 1, hp: 72,  dmg: 22, iv: 0.9, speed: 10, range: 24, sz: 30, ic: 'target', col: '#BF5AF2', targetsTowers: false },
-    knight: { name: 'Богатырь', role: 'Боец',    cost: 4, count: 1, hp: 270, dmg: 60, iv: 1.0, speed: 9,  range: 6,  sz: 38, ic: 'sword',  col: '#FF9F0A', targetsTowers: false },
-    giant:  { name: 'Таран',    role: 'Танк',    cost: 5, count: 1, hp: 680, dmg: 76, iv: 1.1, speed: 5.5, range: 7, sz: 50, ic: 'shield', col: '#0A84FF', targetsTowers: true },
-    bolt:   { name: 'Молния',   role: 'Удар',    cost: 4, count: 0, kind: 'spell', dmg: 185, towerDmg: 130, ic: 'bolt', col: '#FFD60A' },
+    swarm:  { name: 'Рой',      role: 'Быстрый', cost: 2, count: 3, hp: 52,  dmg: 24, iv: 0.65, speed: 15, range: 5,  sz: 24, ic: 'star',   col: '#30D158', targetsTowers: false },
+    archer: { name: 'Лучница',  role: 'Стрелок', cost: 3, count: 1, hp: 96,  dmg: 34, iv: 0.85, speed: 10, range: 24, sz: 30, ic: 'target', col: '#BF5AF2', targetsTowers: false },
+    knight: { name: 'Богатырь', role: 'Боец',    cost: 4, count: 1, hp: 360, dmg: 88, iv: 0.95, speed: 9,  range: 6,  sz: 38, ic: 'sword',  col: '#FF9F0A', targetsTowers: false },
+    giant:  { name: 'Таран',    role: 'Танк',    cost: 5, count: 1, hp: 880, dmg: 120, iv: 1.0, speed: 6,  range: 7,  sz: 50, ic: 'shield', col: '#0A84FF', targetsTowers: true },
+    bolt:   { name: 'Молния',   role: 'Удар',    cost: 3, count: 0, kind: 'spell', dmg: 170, towerDmg: 200, ic: 'bolt', col: '#FFD60A' },
   };
   const CARDS = ['swarm', 'archer', 'knight', 'giant', 'bolt'];
 
-  // башни
-  const T_LANE_HP = 420, T_KING_HP = 680;
-  const T_SHOT = 52, T_IV = 0.8, T_RANGE = 22;
+  // башни — ослаблены: HP ниже, стреляют реже и слабее, радиус короче.
+  const T_LANE_HP = 260, T_KING_HP = 420;
+  const T_SHOT = 26, T_IV = 1.05, T_RANGE = 18;
   const STRUCT_HALF = 6;       // «радиус» башни в % для сближения
 
   /* ---------- состояние матча ---------- */
@@ -246,46 +248,70 @@
 
   function bump(u) { if (u.coreEl) { u.coreEl.classList.remove('atk'); void u.coreEl.offsetWidth; u.coreEl.classList.add('atk'); } }
 
-  /* ---------- бот ---------- */
+  /* ---------- бот: быстрый, агрессивный, постоянный поток ---------- */
+  const afUnits = () => CARDS.filter(id => UNIT[id].kind !== 'spell' && UNIT[id].cost <= G.eElixir);
+
   function botTick(dt) {
     G.botAcc += dt;
     if (G.botAcc < G.botNext) return;
     G.botAcc = 0;
-    G.botNext = BOT_INT[G.level] * (0.75 + Math.random() * 0.6);
-    const afford = CARDS.filter(id => UNIT[id].cost <= G.eElixir && UNIT[id].kind !== 'spell' || (UNIT[id].kind === 'spell' && UNIT[id].cost <= G.eElixir));
-    const units = CARDS.filter(id => UNIT[id].kind !== 'spell' && UNIT[id].cost <= G.eElixir);
-    if (!units.length && !afford.length) return;
+    G.botNext = BOT_INT[G.level] * (0.7 + Math.random() * 0.45);
 
-    // угрозы: отряды игрока, зашедшие на половину врага
-    const threats = G.units.filter(u => u.side === 'p' && !u.dead && u.y < 56);
+    // почти не копит: раскошеливается, как только появился дешёвый отряд —
+    // отсюда постоянный видимый поток десанта.
+    const cheapest = Math.min.apply(null, CARDS.filter(id => UNIT[id].kind !== 'spell').map(id => UNIT[id].cost));
+    if (G.eElixir < cheapest) return;
+
+    // карта угроз и своих сил по линиям
+    const threats = G.units.filter(u => u.side === 'p' && !u.dead && u.y < 60);
+    const pThreat = [0, 0]; for (const u of threats) pThreat[u.lane] += u.maxHp;
+    const eForce = [0, 0]; for (const u of G.units) if (u.side === 'e' && !u.dead) eForce[u.lane] += u.maxHp;
+    const swarmy = threats.filter(u => u.type === 'swarm').length >= 2;
+    const heavy = threats.some(u => u.maxHp >= 300);
+
+    // молния по скоплению роя (хороший размен)
+    if (swarmy && UNIT.bolt.cost <= G.eElixir && Math.random() < 0.3 + 0.12 * G.level) {
+      const l = pThreat[0] >= pThreat[1] ? 0 : 1;
+      G.eElixir -= UNIT.bolt.cost; castSpell('bolt', l, 'e'); return;
+    }
+
+    const units = afUnits();
+    if (!units.length) return;
     let lane, choice;
 
     if (threats.length && Math.random() < DEF_PROB[G.level]) {
-      // защита: линия с самой опасной угрозой + контр-карта
-      const score = [0, 0];
-      for (const u of threats) score[u.lane] += u.maxHp;
-      lane = score[0] >= score[1] ? 0 : 1;
-      const heavy = threats.some(u => u.maxHp >= 220);
-      const swarmy = threats.filter(u => u.type === 'swarm').length >= 2;
-      if (heavy && units.includes('swarm')) choice = 'swarm';
-      else if (swarmy && units.includes('knight')) choice = 'knight';
+      // ЗАЩИТА: встречаем на линии главной угрозы правильной контр-картой
+      lane = pThreat[0] >= pThreat[1] ? 0 : 1;
+      if (heavy && units.includes('swarm')) choice = 'swarm';        // рой обгрызает танка
+      else if (swarmy && units.includes('knight')) choice = 'knight'; // боец чистит рой
       else if (units.includes('archer')) choice = 'archer';
       else choice = units[0];
-      // молния по скоплению роя на сложных уровнях
-      if (swarmy && G.level >= 2 && UNIT.bolt.cost <= G.eElixir && Math.random() < 0.5) { castSpell('bolt', lane, 'e'); G.eElixir -= UNIT.bolt.cost; return; }
     } else {
-      // атака: пушим линию, где у нас уже есть отряды, иначе случайно
-      const mine = [0, 0];
-      for (const u of G.units) if (u.side === 'e' && !u.dead) mine[u.lane]++;
-      lane = (mine[0] === mine[1]) ? rnd(2) : (mine[0] > mine[1] ? 0 : 1);
-      // ценность: на высоких уровнях копим на танк
-      if (units.includes('giant') && (G.level >= 2 ? Math.random() < 0.5 : Math.random() < 0.28)) choice = 'giant';
-      else if (units.length) choice = weighted(units, G.level);
-      if (!choice && G.eElixir >= UNIT.giant.cost) return; // копим
+      // АТАКА: давим постоянно — пушим линию, где уже есть свои, иначе более слабую башню игрока
+      if (eForce[0] || eForce[1]) lane = eForce[0] >= eForce[1] ? 0 : 1;
+      else {
+        const l0 = G.towers.find(t => t.side === 'p' && t.kind === 'lane' && t.lane === 0);
+        const l1 = G.towers.find(t => t.side === 'p' && t.kind === 'lane' && t.lane === 1);
+        lane = (l0 && l1 && !l0.dead && !l1.dead) ? (l0.hp <= l1.hp ? 0 : 1) : (l0 && l0.dead ? 0 : l1 && l1.dead ? 1 : rnd(2));
+      }
+      // на высоких уровнях охотнее ставит танка во главе волны
+      if (units.includes('giant') && Math.random() < 0.28 + 0.12 * G.level) choice = 'giant';
+      else choice = weighted(units, G.level);
     }
     if (!choice) return;
     G.eElixir -= UNIT[choice].cost;
     deploy(choice, lane, 'e');
+
+    // ВОЛНА ДАВЛЕНИЯ: при излишке эликсира сразу докидывает вторую карту
+    if (Math.random() < BURST_PROB[G.level]) {
+      const u2 = afUnits();
+      if (u2.length) {
+        const c2 = weighted(u2, G.level);
+        const l2 = Math.random() < 0.6 ? lane : (lane === 0 ? 1 : 0);
+        G.eElixir -= UNIT[c2].cost;
+        deploy(c2, l2, 'e');
+      }
+    }
   }
   function weighted(ids, lv) {
     // на высоких уровнях выше вес дорогих карт
@@ -343,18 +369,19 @@
     try {
       window.WordTask.ask({
         lang: mainLang(), type: 'mix', difficulty: lvl,
-        title: 'Ответь — получи эликсир', reward: `${ELIX_OK} эликсира за верный ответ`,
+        title: 'Ответь — получи эликсир', reward: `Верно +${ELIX_OK} · ошибка −${ELIX_BAD} эликсира`,
         onDone: (ok) => { G.busyAsk = false; gainElixir(ok); },
       });
     } catch (e) { G.busyAsk = false; gainElixir(true); }
   }
   function gainElixir(ok) {
     if (!G || G.over) return;
-    const add = ok ? ELIX_OK : ELIX_NO;
-    G.pElixir = Math.min(ELIX_MAX, G.pElixir + add);
+    // верно — копим эликсир; неверно — штраф, эликсир снимается (к нулю)
+    if (ok) G.pElixir = Math.min(ELIX_MAX, G.pElixir + ELIX_OK);
+    else G.pElixir = Math.max(0, G.pElixir - ELIX_BAD);
     const bar = host && host.querySelector('.cl-elix');
-    if (bar) { const x = bar.getBoundingClientRect(); floatText(50, 0, '+' + add, 'elix', bar); }
-    _snd(ok ? 'coin' : 'tick'); _vib(ok ? 14 : 6);
+    if (bar) floatText(50, 0, (ok ? '+' + ELIX_OK : '−' + ELIX_BAD), ok ? 'elix' : 'bad', bar);
+    _snd(ok ? 'coin' : 'wrong'); _vib(ok ? 14 : [30, 40, 30]);
     renderCards(); updateHud();
   }
 

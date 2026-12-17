@@ -154,7 +154,8 @@
         if (e.target.closest('[data-wt="clearBuild"]')) { built.forEach(b => { b.el.disabled = false; b.el.classList.remove('used'); }); built.length = 0; sync(); play('tap'); return; }
         if (e.target.closest('[data-wt="checkBuild"]')) {
           if (body.dataset.locked || !built.length) return; body.dataset.locked = '1';
-          const ok = norm(built.map(b => b.v).join('')) === norm(word.w);
+          const nospace = s => norm(s).replace(/\s+/g, '');   // плитки склеиваются без пробелов — сверяем без них
+          const ok = nospace(built.map(b => b.v).join('')) === nospace(word.w);
           slot.classList.add(ok ? 'ok' : 'bad');
           if (!ok) hint(foot, word, false, true); else foot.innerHTML = '';
           done(ok);

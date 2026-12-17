@@ -65,8 +65,14 @@
   const RACES = D.RACES || [];
   const UNITS = D.UNITS || [];
   const BUILDINGS = D.BUILDINGS || [];
+  const MISSILES = D.MISSILES || [];
   const UPGRADES = D.UPGRADES || [];
   const PERSONALITIES = D.PERSONALITIES || [{ id: 'eco', name: 'Торговец', w: {} }];
+  const ERAS = D.ERAS || [{ id: 0, name: 'Эпоха', short: 'Эпоха' }];
+  const eraCost = D.eraCost || (n => ({ gold: 100 * n, food: 60 * n, wood: 40 * n }));
+  const eraNeed = D.eraNeed || (n => n + 1);
+  const missDef = id => MISSILES.find(m => m.id === id);
+  const eraName = n => (ERAS[clamp(n, 0, ERAS.length - 1)] || {}).name || 'Эпоха';
   const BIOMES = D.BIOMES || [{ id: 'meadow', name: 'Луга', base: 'grass', forestMul: 1, goldMul: 1 }];
   const TER = D.TERRAIN || {};
   const TIME = D.TIME || { dayLength: 70, startYear: 1000, eraName: 'Средние века' };
@@ -110,7 +116,7 @@
     const w = size.w, h = size.h;
     const tiles = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
-      tiles.push({ i: y * w + x, x, y, terrain: 'grass', base: 'grass', biome: BIOMES[0], gold: false });
+      tiles.push({ i: y * w + x, x, y, terrain: 'grass', base: 'grass', biome: BIOMES[0], gold: false, uran: false });
     const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? null : tiles[y * w + x];
     const nbrs = t => { const o = []; for (const d of DIRS) { const n = at(t.x + d[0], t.y + d[1]); if (n) o.push(n); } return o; };
 
@@ -129,14 +135,17 @@
     const cand = tiles.filter(t => buildableTerr(t));
     cand.sort(() => Math.random() - 0.5);
     for (let i = 0; i < cand.length && golds > 0; i++) { cand[i].gold = true; golds--; }
+    // урановые жилы (для эпохи Будущее)
+    let urans = size.uran || 3;
+    for (let i = 0; i < cand.length && urans > 0; i++) { if (!cand[i].gold) { cand[i].uran = true; urans--; } }
 
     // КОЛЬЦО ГОР по краю — «край света», рамка карты (непроходима)
     const bw = size.biomes ? 2 : 1;
-    for (const t of tiles) if (t.x < bw || t.y < bw || t.x >= w - bw || t.y >= h - bw) { t.terrain = 'mountain'; t.trees = 0; t.gold = false; }
+    for (const t of tiles) if (t.x < bw || t.y < bw || t.x >= w - bw || t.y >= h - bw) { t.terrain = 'mountain'; t.trees = 0; t.gold = false; t.uran = false; }
 
     const comp = largestLand(tiles, at, nbrs);
     const bases = spreadInSet(tiles, comp, nFac);
-    for (const bi of bases) { const t = tiles[bi]; t.terrain = t.base; t.trees = 0; t.gold = false; }
+    for (const bi of bases) { const t = tiles[bi]; t.terrain = t.base; t.trees = 0; t.gold = false; t.uran = false; }
     return { w, h, tiles, _bases: bases };
   }
   function carveRiver(tiles, w, h, at) {
@@ -213,8 +222,8 @@
       factions.push({
         id: f, isPlayer: isP, race, pers, name: isP ? 'Ты' : (BOTNAMES[(f - 1) % BOTNAMES.length] + ' · ' + race.name + (pers ? ' (' + pers.name + ')' : '')),
         color: isP ? playerRace.color : (palette[(f - 1) % palette.length] || '#888'),
-        gold: START.gold, food: START.food, wood: START.wood,
-        up: { eco: 0, army: 0, def: 0 }, xp: 0, level: 1, alive: true,
+        gold: START.gold, food: START.food, wood: START.wood, uran: START.uran || 0,
+        up: { eco: 0, army: 0, def: 0 }, xp: 0, level: 1, era: 0, research: null, alive: true,
         thinkCd: 1 + f * 0.4, gatherCd: 0,
       });
     }
@@ -222,8 +231,8 @@
       cfg, size, diff, nOpp, grid, factions, rel: {},
       units: [], buildings: [],
       time: 0, year: TIME.startYear, started: Date.now(), epoch: ++runToken,
-      over: null, sel: [], selBld: null, placing: null, selectMode: false,
-      box: null, markers: [], busy: false,
+      over: null, sel: [], selBld: null, placing: null, selectMode: false, launch: null,
+      box: null, markers: [], missiles: [], fx: [], busy: false,
       cam: { scale: 1, ox: 0, oy: 0, fit: 1, _b: null }, camInit: false, terrain: null,
       msg: '',
     };
@@ -243,13 +252,15 @@
   }
 
   function nearSpot(gx, gy, forBld) {
-    for (let r = 1; r <= 4; r++) for (const d of DIR8) {
-      const x = gx + d[0] * r, y = gy + d[1] * r, t = tileAt(x, y);
-      if (!t) continue;
-      if (forBld) { if (buildableTerr(t) && !bldAt(x, y)) return { x, y }; }
-      else { if (LAND(t)) return { x, y }; }
+    let best = null, bd = 1e9;
+    for (let dx = -7; dx <= 7; dx++) for (let dy = -7; dy <= 7; dy++) {
+      if (!dx && !dy) continue;
+      const x = gx + dx, y = gy + dy, t = tileAt(x, y); if (!t) continue;
+      const ok = forBld ? (buildableTerr(t) && !bldAt(x, y)) : LAND(t);
+      if (!ok) continue;
+      const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = { x, y }; }
     }
-    return null;
+    return best;
   }
   const bldAt = (gx, gy) => G.buildings.find(b => b.gx === gx && b.gy === gy) || null;
 
@@ -289,17 +300,18 @@
   }
   function gatherYield(fid) {
     const fac = facOf(fid), b = fac.race.bonus, m = ecoMul(fac);
-    let gold = 0, food = 0, wood = 6 + nearbyForests(fid) * 1.2;
-    for (const bl of bldsOf(fid)) { gold += bl.def.gold || 0; food += bl.def.food || 0; wood += bl.def.wood || 0; }
+    let gold = 0, food = 0, wood = 6 + nearbyForests(fid) * 1.2, uran = 0;
+    for (const bl of bldsOf(fid)) { gold += bl.def.gold || 0; food += bl.def.food || 0; wood += bl.def.wood || 0; uran += bl.def.uran || 0; }
     return {
       gold: Math.round(gold * m * (b.goldMul || 1)),
       food: Math.round(food * m * (b.foodMul || 1)),
       wood: Math.round(wood * m * (b.woodMul || 1)),
+      uran: Math.round(uran * m),
     };
   }
   const bldCost = (race, def) => { const k = (race && race.bonus.buildMul) || 1; const c = def.cost || {}; return { gold: Math.round((c.gold || 0) * k), food: Math.round((c.food || 0) * k), wood: Math.round((c.wood || 0) * k) }; };
-  const canPay = (f, c) => f.gold >= (c.gold || 0) && f.food >= (c.food || 0) && f.wood >= (c.wood || 0);
-  const pay = (f, c) => { f.gold -= c.gold || 0; f.food -= c.food || 0; f.wood -= c.wood || 0; };
+  const canPay = (f, c) => f.gold >= (c.gold || 0) && f.food >= (c.food || 0) && f.wood >= (c.wood || 0) && (f.uran || 0) >= (c.uran || 0);
+  const pay = (f, c) => { f.gold -= c.gold || 0; f.food -= c.food || 0; f.wood -= c.wood || 0; f.uran -= c.uran || 0; };
   function addXP(fid, n) { const f = facOf(fid); f.xp += n; const nl = Math.floor(Math.sqrt(f.xp / 40)) + 1; if (nl > f.level) { f.level = nl; if (fid === 0) toastF(`${ic('star', 16)}<span>Уровень державы ${nl}!</span>`); } }
 
   /* ------------------------------------------------------------------ */
@@ -368,6 +380,11 @@
     const p = facOf(0); if (p.gatherCd > 0) p.gatherCd = Math.max(0, p.gatherCd - dt);
     // маркеры приказов
     for (const m of G.markers) m.t -= dt; G.markers = G.markers.filter(m => m.t > 0);
+    // ракеты в полёте
+    for (const ms of G.missiles) { ms.t += dt; const p = clamp(ms.t / ms.dur, 0, 1); ms.x = ms.sx + (ms.tx - ms.sx) * p; ms.y = ms.sy + (ms.ty - ms.sy) * p; }
+    const boom = G.missiles.filter(ms => ms.t >= ms.dur); G.missiles = G.missiles.filter(ms => ms.t < ms.dur);
+    for (const ms of boom) explodeMissile(ms);
+    for (const fx of G.fx) fx.t += dt; G.fx = G.fx.filter(fx => fx.t < fx.dur);
     // производство в зданиях + башни
     for (const b of G.buildings) tickBuilding(b, dt);
     // юниты: движение + бой
@@ -381,6 +398,18 @@
   }
 
   function tickBuilding(b, dt) {
+    // ракетная шахта: разработка ракет
+    if (b.def.missiles) {
+      if (b.q && b.q.length) {
+        b.q[0].t -= dt;
+        if (b.q[0].t <= 0) {
+          const j = b.q.shift();
+          if (b.fac === 0) { b.ready = b.ready || []; b.ready.push(j.missile.id); toastF(`${ic('flame', 14)}<span>${esc(j.missile.name)} готова к пуску</span>`); }
+          else { const tgt = enemyTarget(facOf(b.fac)); if (tgt) { const dur = Math.max(1, dist(b.gx, b.gy, tgt.gx, tgt.gy) / (j.missile.speed || 8)); G.missiles.push({ fac: b.fac, def: j.missile, sx: b.gx, sy: b.gy, tx: tgt.gx, ty: tgt.gy, x: b.gx, y: b.gy, t: 0, dur }); } }
+        }
+      }
+      return;
+    }
     // производство
     if (b.q.length) {
       b.q[0].t -= dt;
@@ -504,22 +533,34 @@
   /*  Боты с разными характерами                                          */
   /* ------------------------------------------------------------------ */
   function botThink(f) {
-    const w = f.pers ? f.pers.w : { eco: .6, army: .6, expand: .5, def: .5, aggro: .5, ally: .5 };
+    const w = f.pers ? f.pers.w : { eco: .6, army: .6, expand: .5, def: .5, aggro: .5, ally: .5, tech: .6 };
     const eco = G.diff.eco;
     // авто-добыча (боты не отвечают на слова)
     const y = gatherYield(f.id);
-    f.gold += Math.round((y.gold + 6) * eco * (f.thinkCd ? 1 : 1)); f.food += Math.round((y.food + 6) * eco); f.wood += Math.round((y.wood + 5) * eco);
+    f.gold += Math.round((y.gold + 22) * eco); f.food += Math.round((y.food + 15) * eco); f.wood += Math.round((y.wood + 11) * eco);
+    f.uran += Math.round((y.uran || 0) * eco) + (f.era >= 4 ? Math.round(2 * eco) : 0); // уран в эпоху будущего
+    // развитие эпохи (боты — без слов): идут в будущее и при нужде копят ресурс
+    const cap = G.diff.eraCap || 2, canEra = f.era < cap && bldsOf(f.id).some(b => b.id === 'academy');
+    let saveEra = false;
+    if (canEra) { const c = eraCost(f.era + 1); if (canPay(f, c) && Math.random() < (w.tech || .6) * 0.65) { pay(f, c); f.era++; } else if (f.gold < c.gold && Math.random() < (w.tech || .6) * 0.7) saveEra = true; }
     // строительство
     const myB = bldsOf(f.id);
     const counts = {}; for (const b of myB) counts[b.id] = (counts[b.id] || 0) + 1;
     let wish = null;
     const nMil = (counts.barracks || 0) + (counts.military || 0);
-    if (Math.random() < w.eco && (counts.farm || 0) < 2 + Math.round(w.eco * 2)) wish = 'farm';
+    if (!counts.academy && Math.random() < (w.tech || .6)) wish = 'academy';
+    else if (f.era >= 2 && !counts.factory && Math.random() < w.army) wish = 'factory';
+    else if (f.era >= 4 && !counts.silo && Math.random() < w.aggro) wish = 'silo';
+    else if (f.era >= 4 && !counts.uranmine && uranTileNear(f)) wish = 'uranmine';
+    else if (Math.random() < w.eco && (counts.farm || 0) < 2 + Math.round(w.eco * 2)) wish = 'farm';
     else if (Math.random() < w.eco * 0.8 && goldTileNear(f) && (counts.mine || 0) < 2) wish = 'mine';
-    else if (Math.random() < w.army && nMil < 1 + Math.round(w.army * 2)) wish = Math.random() < 0.5 ? 'barracks' : 'military';
+    else if (f.era >= 1 && Math.random() < w.army && nMil < 1 + Math.round(w.army * 2)) wish = Math.random() < 0.5 ? 'barracks' : 'military';
+    else if (Math.random() < w.army && (counts.barracks || 0) < 2) wish = 'barracks';
     else if (Math.random() < w.def && (counts.tower || 0) < 1 + Math.round(w.def * 3)) wish = 'tower';
     else if (Math.random() < w.expand) wish = 'house';
-    if (wish) botBuild(f, wish);
+    if (wish && !saveEra) botBuild(f, wish);
+    // ракеты (эпоха будущего)
+    if (f.era >= 4) { const silo = bldsOf(f.id).find(b => b.id === 'silo'); if (silo && (silo.q || []).length < 1 && Math.random() < w.aggro * 0.5) { const opts = MISSILES.filter(m => canPay(f, m.cost)); if (opts.length) { const m = opts[rnd(opts.length)]; pay(f, m.cost); silo.q = silo.q || []; silo.q.push({ missile: m, t: m.build }); } } }
     // найм (разнообразно)
     botTrain(f, w);
     // улучшения
@@ -534,20 +575,22 @@
     if (Math.random() < 0.3) { const border = near(f, facOf(0)); addRel(0, f.id, border ? -1 : Math.round(w.ally * 2)); }
   }
   function goldTileNear(f) { for (const b of bldsOf(f.id)) for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) { const t = tileAt(b.gx + dx, b.gy + dy); if (t && t.gold && !bldAt(t.x, t.y)) return t; } return null; }
+  function uranTileNear(f) { for (const b of bldsOf(f.id)) for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) { const t = tileAt(b.gx + dx, b.gy + dy); if (t && t.uran && !bldAt(t.x, t.y)) return t; } return null; }
   function near(a, b) { for (const ba of bldsOf(a.id)) for (const bb of bldsOf(b.id)) if (Math.abs(ba.gx - bb.gx) + Math.abs(ba.gy - bb.gy) < 10) return true; return false; }
   function botBuild(f, id) {
-    const def = bldDef(id); if (!def) return;
+    const def = bldDef(id); if (!def || def.era > f.era) return;
     const c = bldCost(f.race, def); if (!canPay(f, c)) return;
     const spot = botPlace(f, def);
     if (spot) { pay(f, c); addBuilding(f.id, id, spot.x, spot.y, false); }
   }
   function botPlace(f, def) {
     const myB = bldsOf(f.id); if (!myB.length) return null;
-    for (let tries = 0; tries < 24; tries++) {
+    for (let tries = 0; tries < 28; tries++) {
       const anchor = myB[rnd(myB.length)];
       const x = anchor.gx + rnd(2 * BUILD_RADIUS + 1) - BUILD_RADIUS, y = anchor.gy + rnd(2 * BUILD_RADIUS + 1) - BUILD_RADIUS;
       const t = tileAt(x, y); if (!t || !buildableTerr(t) || bldAt(x, y)) continue;
       if (def.req === 'gold' && !t.gold) continue;
+      if (def.req === 'uran' && !t.uran) continue;
       return { x, y };
     }
     return null;
@@ -557,17 +600,19 @@
     if (!prod.length) return;
     if (popUsed(f.id) >= popCap(f.id)) return;
     const b = prod[rnd(prod.length)];
-    const opts = b.def.produces;
+    const opts = b.def.produces.filter(id => unitDef(id).era <= f.era);
+    if (!opts.length) return;
     let uid = opts[rnd(opts.length)];
-    if (w.aggro > 0.7 && opts.includes('ram') && Math.random() < 0.4) uid = 'ram';
-    if (w.army > 0.7 && opts.includes('cavalry') && Math.random() < 0.4) uid = 'cavalry';
-    const def = unitDef(uid), c = { gold: def.cost.gold, food: def.cost.food, wood: def.cost.wood };
+    // предпочтения по характеру/эпохе: тянутся к сильнейшему доступному
+    if (w.aggro > 0.6) { for (const pref of ['mech', 'tank', 'ram', 'cannon']) if (opts.includes(pref) && Math.random() < 0.5) { uid = pref; break; } }
+    if (w.army > 0.6) { for (const pref of ['tank', 'cavalry', 'rifle', 'musket']) if (opts.includes(pref) && Math.random() < 0.4) { uid = pref; break; } }
+    const def = unitDef(uid), c = uCost(def);
     if (!canPay(f, c)) return;
     pay(f, c); b.q.push({ def, t: def.build * trainMul(f) });
   }
   function botUpgrade(f, w) {
     const order = w.eco > w.army ? ['eco', 'army', 'def'] : (w.def > w.army ? ['def', 'army', 'eco'] : ['army', 'eco', 'def']);
-    for (const tr of order) { const up = UPGRADES.find(u => u.id === tr); if (up && f.up[tr] < up.max) { const c = up.cost(f.up[tr] + 1); if (canPay(f, c)) { pay(f, c); f.up[tr]++; return; } } }
+    for (const tr of order) { const up = UPGRADES.find(u => u.id === tr); if (up && f.up[tr] < upMax(up, f)) { const c = up.cost(f.up[tr] + 1); if (canPay(f, c)) { pay(f, c); f.up[tr]++; return; } } }
   }
   function botArmy(f, w) {
     const army = unitsOf(f.id).filter(u => u.type.kind !== 'worker');
@@ -603,8 +648,8 @@
       title: 'Сбор дани', reward: `+${y.gold} золота · +${y.food} еды · +${y.wood} дерева`,
       onDone: ok => {
         G.busy = false;
-        if (ok) { f.gold += y.gold; f.food += y.food; f.wood += y.wood; addXP(0, 5); sndF('right'); toastF(`${COINIC}<span>+${y.gold} · ${foodSVG(14)}+${y.food} · ${woodSVG(14)}+${y.wood}</span>`); }
-        else { f.gold += Math.round(y.gold * 0.3); f.food += Math.round(y.food * 0.3); f.wood += Math.round(y.wood * 0.3); toastF('<span>Казна пополнилась скудно</span>'); }
+        if (ok) { f.gold += y.gold; f.food += y.food; f.wood += y.wood; f.uran += y.uran || 0; addXP(0, 5); sndF('right'); toastF(`${COINIC}<span>+${y.gold} · ${foodSVG(14)}+${y.food} · ${woodSVG(14)}+${y.wood}${y.uran ? ' · ☢+' + y.uran : ''}</span>`); }
+        else { f.gold += Math.round(y.gold * 0.3); f.food += Math.round(y.food * 0.3); f.wood += Math.round(y.wood * 0.3); f.uran += Math.round((y.uran || 0) * 0.3); toastF('<span>Казна пополнилась скудно</span>'); }
         f.gatherCd = 5; renderChrome();
       },
     });
@@ -614,7 +659,9 @@
     const f = facOf(0); const t = tileAt(gx, gy);
     if (!t || !buildableTerr(t)) { toastF('<span>Тут строить нельзя</span>'); return; }
     if (bldAt(gx, gy)) { toastF('<span>Тайл занят</span>'); return; }
+    if (def.era > f.era) { toastF('<span>Недоступно в этой эпохе</span>'); return; }
     if (def.req === 'gold' && !t.gold) { toastF('<span>Шахту — только на золотой жиле</span>'); return; }
+    if (def.req === 'uran' && !t.uran) { toastF('<span>Урановую шахту — только на урановой жиле</span>'); return; }
     if (!bldsOf(0).some(b => Math.abs(b.gx - gx) + Math.abs(b.gy - gy) <= BUILD_RADIUS)) { toastF('<span>Слишком далеко от своих зданий</span>'); return; }
     const c = bldCost(f.race, def);
     if (f.wood < c.wood) { toastF(`${woodSVG(14)}<span>Нужна древесина: ${c.wood}</span>`); sndF('wrong'); return; }
@@ -625,19 +672,69 @@
   function doTrain(b, uid) {
     const def = unitDef(uid); if (!def) return;
     const f = facOf(0);
+    if (def.era > f.era) { toastF('<span>Нужна более поздняя эпоха</span>'); return; }
     if (b.q.length >= 5) { toastF('<span>Очередь полна</span>'); return; }
     if (popUsed(0) + def.pop > popCap(0)) { toastF('<span>Предел населения — строй дома</span>'); sndF('wrong'); return; }
-    const c = { gold: def.cost.gold, food: def.cost.food, wood: def.cost.wood };
+    const c = uCost(def);
     if (!canPay(f, c)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
     pay(f, c); b.q.push({ def, t: def.build * trainMul(f) }); sndF('tap'); renderChrome();
   }
+  const upMax = (up, fac) => up.max + fac.era;   // эпоха открывает новые уровни улучшений
   function doUpgrade(trackId) {
     const up = UPGRADES.find(u => u.id === trackId); if (!up) return;
-    const f = facOf(0); if (f.up[trackId] >= up.max) { toastF('<span>Уже максимум</span>'); return; }
+    const f = facOf(0); if (f.up[trackId] >= upMax(up, f)) { toastF('<span>Потолок этой эпохи</span>'); return; }
     const c = up.cost(f.up[trackId] + 1);
     if (!canPay(f, c)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
     pay(f, c); f.up[trackId]++; sndF('right'); vibF(10);
     toastF(`${ic('star', 15)}<span>${esc(up.name)} → ур.${f.up[trackId]}</span>`); renderUpgrades();
+  }
+
+  /* ---- исследования (переход в новую эпоху, word-gated) ---- */
+  function doResearch() {
+    if (G.busy) return;
+    const f = facOf(0);
+    if (f.era >= ERAS.length - 1) { toastF('<span>Достигнута последняя эпоха</span>'); return; }
+    if (!bldsOf(0).some(b => b.id === 'academy')) { toastF('<span>Нужна Академия</span>'); return; }
+    const toEra = f.era + 1;
+    if (!f.research) { const c = eraCost(toEra); if (!canPay(f, c)) { toastF('<span>Не хватает ресурсов на развитие</span>'); sndF('wrong'); return; } pay(f, c); f.research = { to: toEra, need: eraNeed(toEra), got: 0 }; }
+    G.busy = true;
+    wtask({
+      lang: mainLang(), type: 'mix', difficulty: clamp(1 + (G.diff.wt || 1), 1, 4),
+      title: 'Исследование · ' + eraName(toEra), reward: `Прогресс эпохи ${f.research.got + 1}/${f.research.need}`,
+      onDone: ok => {
+        G.busy = false;
+        if (ok) { f.research.got++; sndF('right'); if (f.research.got >= f.research.need) { f.era = toEra; f.research = null; vibF(22); toastF(`${ic('star', 18)}<span>Новая эпоха: ${esc(eraName(toEra))}!</span>`, 3400); } else toastF(`${ic('book', 15)}<span>Исследование ${f.research.got}/${f.research.need}</span>`); }
+        else { sndF('wrong'); toastF('<span>Исследование застопорилось</span>'); }
+        renderAcademy();
+      },
+    });
+  }
+
+  /* ---- ракеты: разработка, пуск, полёт, взрыв ---- */
+  const uCost = u => ({ gold: u.cost.gold || 0, food: u.cost.food || 0, wood: u.cost.wood || 0, uran: u.cost.uran || 0 });
+  function doDevelopMissile(silo, mid) {
+    const m = missDef(mid); if (!m) return; const f = facOf(0);
+    silo.q = silo.q || []; if (silo.q.length >= 3) { toastF('<span>Очередь полна</span>'); return; }
+    if ((m.cost.uran || 0) > f.uran) { toastF('<span>Нужен уран — построй урановую шахту</span>'); sndF('wrong'); return; }
+    if (!canPay(f, m.cost)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
+    pay(f, m.cost); silo.q.push({ missile: m, t: m.build }); sndF('tap'); renderSilo(silo);
+  }
+  function startLaunch(silo, mid) { if (!(silo.ready || []).includes(mid)) return; G.launch = { silo, mid }; closeSub(); toastF('<span>Укажи цель на карте — тапни точку</span>'); renderChrome(); }
+  function fireMissile(gx, gy) {
+    const silo = G.launch.silo, m = missDef(G.launch.mid);
+    const i = (silo.ready || []).indexOf(G.launch.mid); if (i >= 0) silo.ready.splice(i, 1);
+    const dur = Math.max(1.0, dist(silo.gx, silo.gy, gx, gy) / (m.speed || 8));
+    G.missiles.push({ fac: silo.fac, def: m, sx: silo.gx, sy: silo.gy, tx: gx, ty: gy, x: silo.gx, y: silo.gy, t: 0, dur });
+    G.launch = null; sndF('tap'); vibF(15); renderChrome();
+  }
+  function explodeMissile(ms) {
+    const d = ms.def; G.fx.push({ x: ms.tx, y: ms.ty, t: 0, dur: 0.85, max: d.radius, nuke: d.id === 'nuke' });
+    sndF('win'); vibF(25);
+    for (const u of G.units) { if (u.fac === ms.fac || allied(ms.fac, u.fac)) continue; const dd = dist(u.x, u.y, ms.tx, ms.ty); if (dd <= d.radius) { u.hp -= d.dmg * (1 - dd / d.radius * 0.55); u.hitFx = 0.3; if (u.hp <= 0) onUnitKilled(u, ms.fac); } }
+    for (const b of G.buildings.slice()) { if (b.fac === ms.fac || allied(ms.fac, b.fac)) continue; const dd = dist(b.gx, b.gy, ms.tx, ms.ty); if (dd <= d.radius) { b.hp -= d.dmg * (1 - dd / d.radius * 0.5); if (b.hp <= 0) onBldKilled(b, ms.fac); } }
+    G.units = G.units.filter(u => u.hp > 0);
+    if (ms.fac === 0) toastF(`${ic('flame', 16)}<span>${esc(d.name)} поразила цель!</span>`);
+    else { const th = bldsOf(0)[0]; if (th && dist(th.gx, th.gy, ms.tx, ms.ty) < d.radius + 4) toastF(`${ic('flame', 16)}<span>По нам выпустили ${esc(d.name)}!</span>`); }
   }
   function doDiplomacy(fid) {
     if (G.busy) return;
@@ -756,6 +853,16 @@
     for (const u of G.units) draws.push({ d: u.x + u.y + 0.5, f: () => drawUnit(u) });
     draws.sort((a, b) => a.d - b.d);
     for (const o of draws) o.f();
+    // ракеты в полёте
+    for (const ms of G.missiles) {
+      const p = clamp(ms.t / ms.dur, 0, 1); const cx = isoX(ms.x, ms.y), cy = isoY(ms.x, ms.y) - Math.sin(p * Math.PI) * 46 - 6;
+      const txx = isoX(ms.tx, ms.ty), tyy = isoY(ms.tx, ms.ty);
+      ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(txx, tyy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(txx, tyy, 4, 2, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = ms.def.id === 'nuke' ? '#4CE04C' : '#D9443B'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(3.5, 5); ctx.lineTo(-3.5, 5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#FFD23F'; ctx.beginPath(); ctx.arc(0, 6, 2.2, 0, 7); ctx.fill(); ctx.restore();
+    }
+    // взрывы
+    for (const fx of G.fx) { const p = fx.t / fx.dur, cx = isoX(fx.x, fx.y), cy = isoY(fx.x, fx.y), R = (fx.max || 2) * HW * (0.3 + p); ctx.fillStyle = (fx.nuke ? 'rgba(150,255,150,' : 'rgba(255,200,110,') + (0.5 * (1 - p)).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.7, R * 0.35, 0, 0, 7); ctx.fill(); ctx.strokeStyle = (fx.nuke ? 'rgba(120,255,120,' : 'rgba(255,150,40,') + (1 - p).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.5, 0, 0, 7); ctx.stroke(); }
     // режим стройки — призрак
     if (G.placing && G._ghost) drawGhost(G._ghost.x, G._ghost.y);
     ctx.restore();
@@ -767,6 +874,7 @@
   function mix(a, b, t) { const pa = hx(a), pb = hx(b); return `rgb(${Math.round(pa[0] + (pb[0] - pa[0]) * t)},${Math.round(pa[1] + (pb[1] - pa[1]) * t)},${Math.round(pa[2] + (pb[2] - pa[2]) * t)})`; }
   function hx(h) { const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(h); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0]; }
   function hexA(hex, a) { const p = hx(hex); return `rgba(${p[0]},${p[1]},${p[2]},${a})`; }
+  function darken(hex, t) { return mix(hex, '#000000', t); }
 
   function dcorners(t) { const cx = isoX(t.x, t.y), cy = isoY(t.x, t.y); return { cx, cy, N: [cx, cy - HH], E: [cx + HW, cy], S: [cx, cy + HH], W: [cx - HW, cy] }; }
   function diamondPath(d) { ctx.beginPath(); ctx.moveTo(d.N[0], d.N[1]); ctx.lineTo(d.E[0], d.E[1]); ctx.lineTo(d.S[0], d.S[1]); ctx.lineTo(d.W[0], d.W[1]); ctx.closePath(); }
@@ -786,7 +894,9 @@
     if (t.terrain === 'mountain') drawMountain(cx, cy);
     else if (t.terrain === 'forest') drawTrees(cx, cy, t);
     if (t.gold && !bldAt(t.x, t.y)) drawGold(cx, cy);
+    if (t.uran && !bldAt(t.x, t.y)) drawUranTile(cx, cy);
   }
+  function drawUranTile(cx, cy) { ctx.fillStyle = 'rgba(80,220,60,.22)'; ctx.beginPath(); ctx.ellipse(cx, cy + 1, 11, 5.5, 0, 0, 7); ctx.fill(); ctx.fillStyle = TER.uran || '#7CE84B'; ctx.strokeStyle = '#3B8A1F'; ctx.lineWidth = 1; for (const o of [[-3, 0], [3, 1], [0, -3]]) { ctx.beginPath(); ctx.arc(cx + o[0], cy - 2 + o[1], 2.8, 0, 7); ctx.fill(); ctx.stroke(); } }
   function isoBox(cx, cy, dx, h, top, left, right) {
     const dy = dx * 0.5;
     const bE = [cx + dx, cy], bS = [cx, cy + dy], bW = [cx - dx, cy];
@@ -850,12 +960,34 @@
       for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = '#8C939A'; ctx.fillRect(p[0] - 2.5, p[1] - 6, 5, 6); }
       ctx.fillStyle = '#4C4039'; ctx.fillRect(cx - 3, cy - h * 0.55, 6, h * 0.3);
       flag(cx, base.y, col);
+    } else if (id === 'academy') {
+      const base = isoBox(cx, cy, HW * 0.6, TH * 0.9, '#C9B089', '#E6D7B6', '#CBB58C');
+      ctx.fillStyle = '#4A74B0'; ctx.beginPath(); ctx.arc(cx, base.y, HW * 0.34, Math.PI, 0); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx, base.y - HW * 0.34, 2.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6E4B2E'; ctx.fillRect(cx - 3, cy - TH * 0.45, 6, TH * 0.45);
+      flag(cx + HW * 0.45, base.y, col);
+    } else if (id === 'factory') {
+      const base = isoBox(cx, cy, HW * 0.72, TH * 1.0, '#8A8F96', '#A6ABB2', '#73777D');
+      isoBox(cx + HW * 0.4, base.y + TH * 0.1, HW * 0.12, TH * 0.9, '#6E5A48', '#8A7258', '#5A4A3A');
+      ctx.fillStyle = 'rgba(180,180,180,.45)'; ctx.beginPath(); ctx.arc(cx + HW * 0.4, base.y - TH * 0.9, 5, 0, 7); ctx.arc(cx + HW * 0.55, base.y - TH * 1.25, 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#5E6269'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(cx + i * 10 - 5, base.y); ctx.lineTo(cx + i * 10, base.y - 6); ctx.lineTo(cx + i * 10 + 5, base.y); ctx.closePath(); ctx.fill(); }
+      flag(cx - HW * 0.45, base.y, col);
+    } else if (id === 'uranmine') {
+      isoBox(cx, cy, HW * 0.58, TH * 0.65, '#6E7A5A', '#86936B', '#5A6448');
+      ctx.fillStyle = '#2B2622'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.4); ctx.quadraticCurveTo(cx, cy - TH * 0.62, cx + 6, cy - TH * 0.4); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = TER.uran || '#7CE84B'; for (const o of [[-3, -2], [3, -1], [0, 2]]) { ctx.beginPath(); ctx.arc(cx + o[0] + HW * 0.28, cy - 2 + o[1], 2.3, 0, 7); ctx.fill(); }
+    } else if (id === 'silo') {
+      const base = isoBox(cx, cy, HW * 0.6, TH * 0.6, '#7C838B', '#9AA1A9', '#676D74');
+      ctx.fillStyle = '#5A6066'; ctx.beginPath(); ctx.moveTo(cx - 8, base.y); ctx.lineTo(cx - 5, base.y - TH * 1.4); ctx.lineTo(cx + 5, base.y - TH * 1.4); ctx.lineTo(cx + 8, base.y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#E2E2E2'; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 1.85); ctx.lineTo(cx + 3.5, base.y - TH * 1.3); ctx.lineTo(cx - 3.5, base.y - TH * 1.3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#D9443B'; ctx.fillRect(cx - 3.5, base.y - TH * 1.3, 7, TH * 0.5);
+      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx - HW * 0.4, cy - 2, 3.3, 0, 7); ctx.fill();
     }
     // флаг-кольцо принадлежности
     // полоска здоровья при повреждении
     if (b.hp < b.maxHp) hpBar(cx, cy - TH * 1.9, b.hp / b.maxHp, 20);
     // очередь производства
-    if (b.q && b.q.length) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(cx - 12, cy - TH * 2.1, 24, 4); ctx.fillStyle = '#6FD08C'; const prog = 1 - clamp(b.q[0].t / (b.q[0].def.build || 1), 0, 1); ctx.fillRect(cx - 12, cy - TH * 2.1, 24 * prog, 4); }
+    if (b.q && b.q.length) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(cx - 12, cy - TH * 2.1, 24, 4); ctx.fillStyle = '#6FD08C'; const jb = (b.q[0].def || b.q[0].missile); const prog = 1 - clamp(b.q[0].t / ((jb && jb.build) || 1), 0, 1); ctx.fillRect(cx - 12, cy - TH * 2.1, 24 * prog, 4); }
   }
   function drawGhost(gx, gy) { const cx = isoX(gx, gy), cy = isoY(gx, gy); const t = tileAt(gx, gy); const ok = t && buildableTerr(t) && !bldAt(gx, gy) && bldsOf(0).some(b => Math.abs(b.gx - gx) + Math.abs(b.gy - gy) <= BUILD_RADIUS); ctx.globalAlpha = 0.6; const d = { N: [cx, cy - HH], E: [cx + HW, cy], S: [cx, cy + HH], W: [cx - HW, cy] }; ctx.fillStyle = ok ? 'rgba(80,200,110,.5)' : 'rgba(233,60,63,.5)'; diamondPath(d); ctx.fill(); ctx.globalAlpha = 1; }
 
@@ -867,6 +999,8 @@
     const k = u.type.kind;
     if (k === 'cav') { ctx.fillStyle = '#6B4A2E'; ctx.fillRect(x - 6, y - 8, 12, 5); ctx.fillRect(x - 5, y - 4, 2, 4); ctx.fillRect(x + 3, y - 4, 2, 4); ctx.beginPath(); ctx.arc(x + 6, y - 9, 2.4, 0, 7); ctx.fill(); figure(x - 1, y - 8, col); }
     else if (k === 'siege') { ctx.fillStyle = '#7A5230'; ctx.fillRect(x - 8, y - 9, 16, 8); ctx.fillStyle = '#5A3C22'; ctx.fillRect(x - 10, y - 5, 20, 3); ctx.fillStyle = '#3B2A1A'; ctx.beginPath(); ctx.arc(x - 6, y - 1, 2.6, 0, 7); ctx.arc(x + 6, y - 1, 2.6, 0, 7); ctx.fill(); ctx.fillStyle = col; ctx.fillRect(x - 2, y - 13, 4, 5); }
+    else if (k === 'tank') { ctx.fillStyle = '#3B3F44'; ctx.fillRect(x - 10, y - 4, 20, 4); ctx.fillStyle = darken(col, .15); ctx.fillRect(x - 9, y - 9, 18, 6); ctx.fillStyle = darken(col, .35); ctx.fillRect(x - 5, y - 14, 10, 6); ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 3, y - 11); ctx.lineTo(x + 13, y - 12); ctx.stroke(); }
+    else if (k === 'mech') { ctx.strokeStyle = darken(col, .25); ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 5, y - 9); ctx.moveTo(x + 4, y); ctx.lineTo(x + 5, y - 9); ctx.stroke(); ctx.fillStyle = col; ctx.fillRect(x - 6, y - 19, 12, 11); ctx.fillStyle = '#9FE0FF'; ctx.fillRect(x - 3, y - 16, 6, 3); ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 6, y - 16); ctx.lineTo(x + 13, y - 17); ctx.stroke(); }
     else { figure(x, y, col); if (k === 'rng') { ctx.strokeStyle = '#6E4B2E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x + 5, y - 10, 5, -1.1, 1.1); ctx.stroke(); } else { ctx.strokeStyle = '#DDD'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 4, y - 15); ctx.lineTo(x + 7, y - 6); ctx.stroke(); } }
     if (u.hitFx > 0) { ctx.fillStyle = 'rgba(255,70,60,.5)'; ctx.beginPath(); ctx.arc(x, y - 8, 9, 0, 7); ctx.fill(); }
     if (u.hp < u.maxHp) hpBar(x, y - 20, u.hp / u.maxHp, 16);
@@ -924,6 +1058,7 @@
   function tap(sx, sy) {
     if (!G || G.over) return;
     if (G.busy) return;
+    if (G.launch) { const tf = screenToTileF(sx, sy); fireMissile(Math.round(tf.x), Math.round(tf.y)); return; }
     if (G.placing) { const tf = screenToTileF(sx, sy); tryPlace(Math.round(tf.x), Math.round(tf.y)); G._ghost = null; return; }
     const u = screenUnitHit(sx, sy);
     const b = u ? null : screenBldHit(sx, sy);
@@ -998,13 +1133,16 @@
     if (act === 'quit') return confirmQuit();
     if (act === 'help') return renderHelp();
     if (act === 'diplo') return renderDiplomacy();
-    if (act === 'upg') return renderUpgrades();
+    if (act === 'upg' || act === 'science') return renderAcademy();
     if (act === 'gather') return doGather();
     if (act === 'buildMenu') return renderBuildMenu();
     if (act === 'selectMode') { G.selectMode = !G.selectMode; sndF('tap'); return renderChrome(); }
     if (act === 'selAll') { selectAllArmy(); return; }
     if (act === 'cancelPlace') { G.placing = null; G._ghost = null; return renderChrome(); }
+    if (act === 'cancelLaunch') { G.launch = null; return renderChrome(); }
     if (act === 'trainMenu' && G.selBld) return renderTrainMenu(G.selBld);
+    if (act === 'siloMenu' && G.selBld) return renderSilo(G.selBld);
+    if (act === 'science') return renderAcademy();
     if (act === 'rally' && G.selBld) { toastF('<span>Тапни точку сбора на карте…</span>'); G._rallyFor = G.selBld; return; }
   }
 
@@ -1012,11 +1150,12 @@
     const head = root && root.querySelector('#st-head'); if (!head) return;
     const f = facOf(0);
     const dk = dayDarkness();
+    const showU = f.uran > 0 || f.era >= 4 || bldsOf(0).some(b => b.id === 'uranmine');
     head.innerHTML = `<div class="st-res">
       <span class="st-r">${COINIC}<b>${f.gold}</b></span><span class="st-r">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r">${woodSVG(15)}<b>${f.wood}</b></span>
-      <span class="st-r">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span>
-      <span class="st-r">${ic('star', 14)}<b>ур.${f.level}</b></span></div>
-      <div class="st-time">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b></div>
+      ${showU ? `<span class="st-r uran">☢<b>${f.uran}</b></span>` : ''}
+      <span class="st-r">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
+      <div class="st-time">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
       <div class="st-top-b"><button class="st-ib" data-act="diplo">${ic('flag', 18)}</button><button class="st-ib" data-act="help">${ic('book', 18)}</button><button class="st-ib" data-act="quit">${ic('x', 18)}</button></div>`;
     const leg = root.querySelector('#st-legend');
     if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg"><i style="background:${x.color}"></i>${esc(x.isPlayer ? 'Ты' : x.name)} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
@@ -1031,20 +1170,23 @@
     bar.innerHTML = `
       <button class="st-abtn ${f.gatherCd > 0 ? 'cd' : 'gold'}" data-act="gather">${COINIC} ${f.gatherCd > 0 ? Math.ceil(f.gatherCd) + 'с' : 'Сбор'}</button>
       <button class="st-abtn" data-act="buildMenu">${ic('castle', 17)} Строить</button>
-      <button class="st-abtn" data-act="upg">${ic('star', 17)} Улучшить</button>
+      <button class="st-abtn" data-act="science">${ic('book', 17)} Наука</button>
       <button class="st-abtn ${G.selectMode ? 'on' : ''}" data-act="selectMode">${ic('target', 17)} Рамка</button>
       <button class="st-abtn" data-act="selAll">${ic('flag', 17)} Все</button>`;
   }
   function panelHTML() {
+    if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h">${ic('flame', 15)} Пуск: <b>${esc(m.name)}</b> — тапни ЦЕЛЬ на карте.</div><button class="st-btn soft" data-act="cancelLaunch">Отмена</button>`; }
     if (G.placing) { const d = bldDef(G.placing); return `<div class="st-p-h">${ic('castle', 15)} Ставим: <b>${esc(d.name)}</b> — тапни землю у своих зданий (радиус ${BUILD_RADIUS}).</div><button class="st-btn soft" data-act="cancelPlace">Отмена</button>`; }
     if (G.selBld) {
-      const b = G.selBld; const prod = b.def.produces;
+      const b = G.selBld; const prod = (b.def.produces || []).filter(id => unitDef(id).era <= facOf(0).era);
       let a = '<div class="st-acts">';
-      if (prod) a += `<button class="st-btn" data-act="trainMenu">${ic('sword', 16)} Обучить</button>`;
-      if (prod) a += `<button class="st-btn soft" data-act="rally">${ic('flag', 16)} Точка сбора</button>`;
+      if (prod.length) { a += `<button class="st-btn" data-act="trainMenu">${ic('sword', 16)} Обучить</button>`; a += `<button class="st-btn soft" data-act="rally">${ic('flag', 16)} Сбор</button>`; }
+      if (b.def.research) a += `<button class="st-btn" data-act="science">${ic('book', 16)} Исследования</button>`;
+      if (b.def.missiles) a += `<button class="st-btn" data-act="siloMenu">${ic('flame', 16)} Ракеты${b.ready && b.ready.length ? ' (' + b.ready.length + ')' : ''}</button>`;
       a += '</div>';
-      const q = b.q.length ? `<div class="st-p-row">${b.q.map(j => `<span class="st-bl">${ic(j.def.icon, 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
-      return `<div class="st-p-h"><b>${esc(b.def.name)}</b> · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${prod ? a : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`}`;
+      const hasAct = prod.length || b.def.research || b.def.missiles;
+      const q = (b.q && b.q.length) ? `<div class="st-p-row">${b.q.map(j => `<span class="st-bl">${ic(j.def ? j.def.icon : 'flame', 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
+      return `<div class="st-p-h"><b>${esc(b.def.name)}</b> · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${hasAct ? a : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`}`;
     }
     if (G.sel.length) {
       const by = {}; for (const u of G.sel) by[u.type.id] = (by[u.type.id] || 0) + 1;
@@ -1058,26 +1200,55 @@
   function subSheet(html) { const el = ensureRoot(); let sub = el.querySelector('.st-sub'); if (!sub) { sub = document.createElement('div'); sub.className = 'st-sub'; el.appendChild(sub); } sub.innerHTML = `<div class="st-sub-scrim" data-sub="close"></div><div class="st-sub-card">${html}</div>`; return sub; }
   function closeSub() { const el = ensureRoot(); const sub = el.querySelector('.st-sub'); if (sub) sub.remove(); }
 
+  const bIconName = id => id === 'tower' ? 'shield' : id === 'military' || id === 'factory' ? 'sword' : id === 'academy' ? 'book' : id === 'silo' || id === 'uranmine' ? 'flame' : 'castle';
   function renderBuildMenu() {
     const f = facOf(0);
-    const rows = BUILDINGS.filter(b => b.id !== 'townhall').map(b => {
+    const rows = BUILDINGS.filter(b => b.id !== 'townhall' && b.era <= f.era).map(b => {
       const c = bldCost(f.race, b); const noWood = f.wood < c.wood; const dis = !canPay(f, c);
-      return `<button class="st-opt ${dis ? 'dis' : ''} ${noWood ? 'nowood' : ''}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(b.id === 'tower' ? 'shield' : b.id === 'military' ? 'sword' : 'castle', 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}</small></span><span class="st-opt-c">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span></button>`;
+      return `<button class="st-opt ${dis ? 'dis' : ''} ${noWood ? 'nowood' : ''}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(bIconName(b.id), 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}</small></span><span class="st-opt-c">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span></button>`;
     }).join('');
-    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">${woodSVG(13)} Для любой постройки нужна древесина. Затем тапни место у своей базы.</p>${rows}`);
+    const locked = BUILDINGS.filter(b => b.era > f.era).map(b => `${esc(b.name)} (${esc(eraName(b.era))})`);
+    const note = locked.length ? `<p class="st-note">Позже откроются: ${locked.join(', ')}.</p>` : '';
+    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">${woodSVG(13)} Для любой постройки нужна древесина. Затем тапни место у своей базы.</p>${rows}${note}`);
     sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const b = e.target.closest('[data-bld]'); if (!b || b.disabled) return; G.placing = b.dataset.bld; closeSub(); renderChrome(); };
   }
   function renderTrainMenu(b) {
     const f = facOf(0), cap = popCap(0), used = popUsed(0);
-    const rows = (b.def.produces || []).map(id => { const u = unitDef(id); const c = u.cost; const dis = used + u.pop > cap || !canPay(f, { gold: c.gold, food: c.food, wood: c.wood }); return `<button class="st-opt ${dis ? 'dis' : ''}" data-unit="${id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(u.icon, 20)}</span><span class="st-opt-m"><b>${esc(u.name)}</b><small>⚔${u.dmg} ❤${u.hp} ·${u.range > 1 ? ' дальн.' : ''} ${u.pop} насел. · ${u.build}с${u.vsBld > 1 ? ' · ×' + u.vsBld + ' по зданиям' : ''}</small></span><span class="st-opt-c">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''}${c.wood ? ' ' + woodSVG(11) + c.wood : ''}</span></button>`; }).join('');
-    const sub = subSheet(`<div class="st-sub-h"><b>${esc(b.def.name)} · ${used}/${cap}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>${rows}`);
+    const avail = (b.def.produces || []).filter(id => unitDef(id).era <= f.era);
+    const rows = avail.map(id => { const u = unitDef(id); const c = u.cost; const dis = used + u.pop > cap || !canPay(f, uCost(u)); return `<button class="st-opt ${dis ? 'dis' : ''}" data-unit="${id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(u.icon, 20)}</span><span class="st-opt-m"><b>${esc(u.name)}</b><small>⚔${u.dmg} ❤${u.hp}${u.range > 1 ? ' · дальн.' : ''} · ${u.pop} насел. · ${u.build}с${u.vsBld > 1 ? ' · ×' + u.vsBld + ' зданиям' : ''}</small></span><span class="st-opt-c">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''}${c.wood ? ' ' + woodSVG(11) + c.wood : ''}${c.uran ? ' ☢' + c.uran : ''}</span></button>`; }).join('');
+    const locked = (b.def.produces || []).filter(id => unitDef(id).era > f.era).map(id => esc(unitDef(id).name));
+    const note = locked.length ? `<p class="st-note">Откроются в новых эпохах: ${locked.join(', ')}.</p>` : '';
+    const sub = subSheet(`<div class="st-sub-h"><b>${esc(b.def.name)} · ${used}/${cap}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>${rows || '<p class="st-note">Пока нечего обучать.</p>'}${note}`);
     sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const el = e.target.closest('[data-unit]'); if (!el || el.disabled) return; doTrain(b, el.dataset.unit); renderTrainMenu(b); };
   }
-  function renderUpgrades() {
+  function renderAcademy() {
     const f = facOf(0);
-    const rows = UPGRADES.map(u => { const lv = f.up[u.id]; const maxed = lv >= u.max; const c = maxed ? null : u.cost(lv + 1); const dis = maxed || !canPay(f, c); const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join(''); return `<button class="st-opt ${dis ? 'dis' : ''}" data-up="${u.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(u.icon === 'coin' ? 'star' : u.icon, 20)}</span><span class="st-opt-m"><b>${esc(u.name)} <span class="st-pips">${pips}</span></b><small>${esc(u.desc)}</small></span><span class="st-opt-c">${maxed ? 'макс' : `${COINIC}${c.gold} ${foodSVG(11)}${c.food} ${woodSVG(11)}${c.wood}`}</span></button>`; }).join('');
-    const sub = subSheet(`<div class="st-sub-h"><b>Улучшения</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Развивай экономику, армию и оборону державы.</p>${rows}`);
-    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const b = e.target.closest('[data-up]'); if (!b || b.disabled) return; doUpgrade(b.dataset.up); };
+    const hasAc = bldsOf(0).some(b => b.id === 'academy');
+    const last = f.era >= ERAS.length - 1;
+    let eraBlock;
+    if (last) eraBlock = `<div class="st-era-box"><b>Эпоха: ${esc(eraName(f.era))}</b><small>Вершина прогресса достигнута — эпоха Будущего.</small></div>`;
+    else {
+      const toEra = f.era + 1, c = eraCost(toEra);
+      const prog = f.research ? f.research.got : 0, need = f.research ? f.research.need : eraNeed(toEra);
+      const pips = Array.from({ length: need }, (_, i) => `<i class="${i < prog ? 'on' : ''}"></i>`).join('');
+      eraBlock = `<div class="st-era-box"><b>${esc(eraName(f.era))} → ${esc(eraName(toEra))}</b>
+        <small>${hasAc ? (f.research ? 'Отвечай верно, чтобы завершить исследование.' : 'Стоимость: ' + COINIC + c.gold + ' ' + foodSVG(11) + c.food + ' ' + woodSVG(11) + c.wood) : 'Нужна Академия для развития эпох.'}</small>
+        <div class="st-pips big">${pips}</div>
+        <button class="st-btn" data-era="1" ${hasAc ? '' : 'disabled'}>${ic('book', 16)} ${f.research ? 'Исследовать (' + prog + '/' + need + ')' : 'Развитие эпохи (слово)'}</button></div>`;
+    }
+    const rows = UPGRADES.map(u => { const mx = upMax(u, f); const lv = f.up[u.id]; const maxed = lv >= mx; const c = maxed ? null : u.cost(lv + 1); const dis = maxed || !canPay(f, c); const pips = Array.from({ length: mx }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join(''); return `<button class="st-opt ${dis ? 'dis' : ''}" data-up="${u.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(u.icon === 'coin' ? 'star' : u.icon, 20)}</span><span class="st-opt-m"><b>${esc(u.name)} <span class="st-pips">${pips}</span></b><small>${esc(u.desc)}</small></span><span class="st-opt-c">${maxed ? 'макс' : `${COINIC}${c.gold} ${foodSVG(11)}${c.food} ${woodSVG(11)}${c.wood}`}</span></button>`; }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Академия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>${eraBlock}<h4 class="st-sub-h2">Улучшения</h4>${rows}`);
+    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); if (e.target.closest('[data-era]')) return doResearch(); const b = e.target.closest('[data-up]'); if (!b || b.disabled) return; doUpgrade(b.dataset.up); };
+  }
+  function renderUpgrades() { renderAcademy(); }
+  function renderSilo(silo) {
+    const f = facOf(0);
+    const ready = silo.ready || [];
+    const readyRows = ready.length ? ready.map(mid => { const m = missDef(mid); return `<button class="st-opt" data-launch="${mid}"><span class="st-opt-i">${ic('flame', 20)}</span><span class="st-opt-m"><b>Пуск: ${esc(m.name)}</b><small>урон ${m.dmg} · радиус ${m.radius}</small></span><span class="st-opt-c">${ic('target', 14)}</span></button>`; }).join('') : '<p class="st-note">Готовых ракет нет — разработай ниже.</p>';
+    const devRows = MISSILES.map(m => { const dis = !canPay(f, m.cost); const need = m.cost.uran || 0; return `<button class="st-opt ${dis ? 'dis' : ''}" data-dev="${m.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic('flame', 20)}</span><span class="st-opt-m"><b>${esc(m.name)}</b><small>${esc(m.desc)} · ${m.build}с</small></span><span class="st-opt-c">${COINIC}${m.cost.gold}${m.cost.wood ? ' ' + woodSVG(11) + m.cost.wood : ''}${need ? ' ☢' + need : ''}</span></button>`; }).join('');
+    const q = (silo.q || []).length ? `<div class="st-p-row" style="margin:4px 0 8px">${silo.q.map(j => `<span class="st-bl">${ic('flame', 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
+    const sub = subSheet(`<div class="st-sub-h"><b>Ракетная шахта</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><h4 class="st-sub-h2">Готовы к пуску</h4>${readyRows}<h4 class="st-sub-h2">Разработать</h4>${q}${devRows}`);
+    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const l = e.target.closest('[data-launch]'); if (l) return startLaunch(silo, l.dataset.launch); const d = e.target.closest('[data-dev]'); if (d && !d.disabled) doDevelopMissile(silo, d.dataset.dev); };
   }
   function relMeter(v) { const pct = (v + 100) / 2; const col = v >= ALLY ? 'var(--green-ink,#30a14e)' : v <= -40 ? 'var(--red-ink,#e5383b)' : 'var(--gold-ink,#B87D0A)'; return `<div class="st-rel"><i style="width:${pct}%;background:${col}"></i></div>`; }
   function renderDiplomacy() {
@@ -1092,7 +1263,9 @@
       <p><b>Ресурсы.</b> ${COINIC} золото, ${foodSVG(13)} еда, ${woodSVG(13)} дерево. Жми «Сбор» и верно отвечай на слово — доход зависит от ферм/шахт и близости лесов.</p>
       <p><b>Стройки.</b> «Строить» → выбери здание → тапни землю у базы. Без дерева не построить. Казарма и Военный лагерь создают войска.</p>
       <p><b>Войска.</b> Ополчение (дёшево), Лучники (бьют издали), Конница (быстрая), Таран (крушит здания). Выбери здание → «Обучить».</p>
-      <p><b>Улучшения.</b> Экономика, Армия, Оборона — три ветки.</p>
+      <p><b>Наука и эпохи.</b> Построй Академию, жми «Наука» и верным ответом веди державу сквозь эпохи: Древность → Средневековье → Индустрия → Современность → Будущее. Новые эпохи открывают войска, здания и улучшения.</p>
+      <p><b>Будущее.</b> ☢ Добывай уран (Урановая шахта на зелёной жиле). В Ракетной шахте разрабатывай ракеты — вплоть до ЯДЕРНОЙ — и бей по площади: выбери ракету, затем тапни цель на карте.</p>
+      <p><b>Улучшения.</b> Экономика, Армия, Оборона — ветки растут с эпохой.</p>
       <p><b>Победа.</b> Разрушь Ратуши всех врагов. Потеряешь свою — поражение. Чем быстрее и сложнее — тем больше звёзд и монет.</p></div>`);
     sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) closeSub(); };
   }
@@ -1202,6 +1375,17 @@
 .st-result .st-go{margin-bottom:8px}
 `);
 
+  addCSSf(`
+.st-r.uran b{color:#3B8A1F}
+.st-era{font-size:10.5px;font-weight:700;color:var(--fg-2,#888);margin-left:3px}
+.st-era-box{background:var(--sheet-surface,rgba(127,127,127,.08));border-radius:14px;padding:11px 12px;margin-bottom:12px}
+.st-era-box b{font-size:14.5px}
+.st-era-box small{display:block;color:var(--fg-2,#888);font-size:12px;margin:3px 0 7px;line-height:1.35}.st-era-box small svg,.st-era-box small .coin{width:11px;height:11px;vertical-align:-1px}
+.st-era-box .st-btn{margin-top:2px;width:100%}
+.st-sub-h2{font-size:13px;font-weight:800;color:var(--fg-2,#777);margin:12px 0 7px}
+.st-pips.big{display:flex;gap:4px;margin:2px 0 8px}.st-pips.big i{width:10px;height:10px;border-radius:50%;background:rgba(127,127,127,.3)}.st-pips.big i.on{background:var(--gold-ink,#B87D0A)}
+`);
+
   /* ================================================================== */
   /*  Точка входа                                                        */
   /* ================================================================== */
@@ -1215,8 +1399,10 @@
   window.Strategy = { open };
   try {
     if (window.__STRAT_TEST) window.Strategy.debug = {
-      newGame, state: () => G, simulate, botThink, doGather, tryPlace, doTrain, doUpgrade, spawnUnit, addBuilding,
-      orderMoveGroup, orderAttackBld, astar, checkEnd, bldsOf, unitsOf, popCap, popUsed, gatherYield, bakeTerrain, draw: () => draw(0), facOf: id => facOf(id), eliminate,
+      newGame, state: () => G, simulate, botThink, doGather, tryPlace, doTrain, doUpgrade, doResearch, spawnUnit, addBuilding,
+      orderMoveGroup, orderAttackBld, astar, checkEnd, bldsOf, unitsOf, popCap, popUsed, gatherYield, bakeTerrain,
+      draw: () => draw(0), facOf: id => facOf(id), eliminate, doDevelopMissile, startLaunch, fireMissile, explodeMissile,
+      unitDef, bldDef, missDef, MISSILES, ERAS, uCost,
     };
   } catch (e) { /* */ }
 })();

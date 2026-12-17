@@ -927,13 +927,22 @@ function updateTop() {
 }
 
 /* ---------- «Учить отдельно» (колода «На изучении») и «Пояснить глубже» ---------- */
-const explainable = w => !!(w && (w.e || w.p || (w.n && String(w.n).length > 1)));
-function explainHTML(w) {
-  if (!explainable(w)) return '';
+/* пример к слову: из самого слова, иначе из общей базы примеров VOCAB_EX[lang][слово] */
+function exData(w, lang) {
+  if (!w) return { e: '', et: '', p: '', n: '' };
+  if (w.e || w.p) return { e: w.e || '', et: w.et || '', p: w.p || '', n: w.n || '' };
+  let m = null;
+  try { const L = lang || (typeof T !== 'undefined' && T.lang); if (typeof VOCAB_EX !== 'undefined' && VOCAB_EX && L && VOCAB_EX[L]) m = VOCAB_EX[L][String(w.w).trim().toLowerCase()]; } catch (e) { /* нет базы */ }
+  return m ? { e: m[0] || '', et: m[1] || '', p: m[2] || '', n: w.n || '' } : { e: '', et: '', p: '', n: w.n || '' };
+}
+function explainable(w, lang) { const d = exData(w, lang); return !!(d.e || d.p || (w && w.n && String(w.n).length > 1)); }
+function explainHTML(w, lang) {
+  const d = exData(w, lang);
+  if (!(d.e || d.p || (w && w.n && String(w.n).length > 1))) return '';
   let r = '';
-  if (w.p) r += `<span class="xp-pos">${esc(w.p)}</span>`;
+  if (d.p) r += `<span class="xp-pos">${esc(d.p)}</span>`;
   if (w.n) r += `<div class="xp-note">${esc(w.n)}</div>`;
-  if (w.e) r += `<div class="xp-ex"><b>${esc(w.e)}</b>${w.et ? `<span>${esc(w.et)}</span>` : ''}</div>`;
+  if (d.e) r += `<div class="xp-ex"><b>${esc(d.e)}</b>${d.et ? `<span>${esc(d.et)}</span>` : ''}</div>`;
   return `<div class="xplain" hidden>${r}</div>`;
 }
 const focusBtn = w => `<button class="icon-btn sm fbtn${w.f ? ' on' : ''}" data-act="t-focus" aria-label="Учить отдельно" aria-pressed="${!!w.f}">${icon('flag', 16)}</button>`;

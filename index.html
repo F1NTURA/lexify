@@ -6139,12 +6139,13 @@ ACHS.push(
   /* ---------- СЛОЖНОСТЬ ----------
      eraCap — до какой эпохи доходят боты. */
   const DIFFS = {
-    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.65, think: 5.0, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 180, ramp: 180 },
-    medium: { id: 'medium', name: 'Средняя',      eco: 0.95, think: 3.6, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 135, ramp: 160 },
-    hard:   { id: 'hard',   name: 'Сложная',      eco: 1.25, think: 2.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 100, ramp: 130 },
-    insane: { id: 'insane', name: 'Очень сложная', eco: 1.6,  think: 1.8, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 70,  ramp: 110 },
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85 },
   };
-  // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия выходит на максимум.
+  // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия выходит на максимум;
+  // eraGate — минимум секунд на каждую эпоху у ботов (не дают им уйти в будущее слишком быстро).
 
   const BIOMES = [
     { id: 'meadow', name: 'Луга',    base: 'grass',  forestMul: 1.0, goldMul: 1.0 },
@@ -80653,8 +80654,18 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     for (const t of tiles) if (t.x < bw || t.y < bw || t.x >= w - bw || t.y >= h - bw) { t.terrain = 'mountain'; t.trees = 0; t.gold = false; t.uran = false; }
 
     const comp = largestLand(tiles, at, nbrs);
-    const bases = spreadInSet(tiles, comp, nFac);
-    for (const bi of bases) { const t = tiles[bi]; t.terrain = t.base; t.trees = 0; t.gold = false; t.uran = false; }
+    // базы: подальше от стен и на открытом месте
+    const EDGE = clamp(Math.floor(Math.min(w, h) / 5), 3, 6);
+    const openRoom = t => { let n = 0; for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) { const tt = at(t.x + dx, t.y + dy); if (tt && tt.terrain !== 'water' && tt.terrain !== 'mountain' && tt.terrain !== 'forest') n++; } return n; };
+    let core = comp.filter(i => { const t = tiles[i]; return t.x >= EDGE && t.y >= EDGE && t.x < w - EDGE && t.y < h - EDGE && openRoom(t) >= 11; });
+    if (core.length < nFac) core = comp.filter(i => { const t = tiles[i]; return t.x >= 3 && t.y >= 3 && t.x < w - 3 && t.y < h - 3; });
+    if (core.length < nFac) core = comp;
+    const bases = spreadInSet(tiles, core, nFac);
+    for (const bi of bases) {
+      const t = tiles[bi]; t.terrain = t.base; t.trees = 0; t.gold = false; t.uran = false;
+      // расчистим пятачок вокруг базы: убрать лес в радиусе 1, чтобы было где строить
+      for (const d of DIR8) { const n = at(t.x + d[0], t.y + d[1]); if (n && n.terrain === 'forest') { n.terrain = n.base; n.trees = 0; } }
+    }
     return { w, h, tiles, _bases: bases };
   }
   function carveRiver(tiles, w, h, at) {
@@ -80958,8 +80969,24 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     return best;
   }
 
+  // переход из (ox,oy) в (nx,ny) допустим: целевой тайл проходим и не срезаем угол гор/воды
+  function passStep(ox, oy, nx, ny) {
+    if (!passT(nx, ny)) return false;
+    const ocx = Math.round(ox), ocy = Math.round(oy), ncx = Math.round(nx), ncy = Math.round(ny);
+    if (ocx !== ncx && ocy !== ncy) { if (!LAND(tileAt(ncx, ocy)) || !LAND(tileAt(ocx, ncy))) return false; }
+    return true;
+  }
+  // прямая видимость по земле (для выбора: идти прямо или искать обход)
+  function lineClear(ax, ay, bx, by) {
+    const d = Math.hypot(bx - ax, by - ay); const n = Math.max(1, Math.ceil(d / 0.45));
+    let px = ax, py = ay;
+    for (let i = 1; i <= n; i++) { const t = i / n, nx = ax + (bx - ax) * t, ny = ay + (by - ay) * t; if (!passStep(px, py, nx, ny)) return false; px = nx; py = ny; }
+    return true;
+  }
   function tickUnit(u, dt) {
     if (u.hitFx > 0) u.hitFx -= dt;
+    // страховка: если юнит каким-то образом оказался в непроходимом тайле — вытолкнуть
+    if (!passT(u.x, u.y)) { const np = nearestPass(Math.round(u.x), Math.round(u.y)); if (np) { u.x = np.x; u.y = np.y; } }
     const t = u.type;
     // выбор цели
     if (u.order === 'attackUnit' && (!u.tgtU || u.tgtU.hp <= 0)) { u.tgtU = null; u.order = 'idle'; }
@@ -80977,6 +81004,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       const reach = t.range + (tb ? 0.7 : 0.2);
       const d = dist(u.x, u.y, tx, ty);
       if (d <= reach) {
+        u.path = null;
         u.cd -= dt;
         if (u.cd <= 0) {
           u.cd = t.atkCd;
@@ -80984,7 +81012,14 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
           if (target) { target.hp -= dmg; target.hitFx = 0.2; if (target.hp <= 0) onUnitKilled(target, u.fac); }
           else { tb.hp -= dmg * (t.vsBld || 1); if (tb.hp <= 0) onBldKilled(tb, u.fac); }
         }
-      } else { stepToward(u, tx, ty, dt); }
+      } else if (lineClear(u.x, u.y, tx, ty)) {
+        u.path = null; stepToward(u, tx, ty, dt);         // путь свободен — идём прямо
+      } else {                                             // между нами препятствие — обходим по A*
+        u.repathCd = (u.repathCd || 0) - dt;
+        if (!u.path || !u.path.length || u.repathCd <= 0) { u.path = astar(u.x, u.y, tx, ty); u.repathCd = 1.0 + Math.random() * 0.6; if (u.path && u.path.length) u.path[u.path.length - 1] = { x: tx, y: ty }; }
+        if (u.path && u.path.length) { if (stepToward(u, u.path[0].x, u.path[0].y, dt)) u.path.shift(); }
+        else stepToward(u, tx, ty, dt);
+      }
       return;
     }
     // движение по приказу
@@ -81000,10 +81035,10 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const step = u.type.speed * dt;
     let nx, ny;
     if (step >= d) { nx = tx; ny = ty; } else { nx = u.x + dx / d * step; ny = u.y + dy / d * step; }
-    if (passT(nx, ny)) { u.x = nx; u.y = ny; }
-    else if (passT(nx, u.y)) u.x = nx;
-    else if (passT(u.x, ny)) u.y = ny;
-    return d - step <= 0.1;
+    if (passStep(u.x, u.y, nx, ny)) { u.x = nx; u.y = ny; }          // честная проверка перехода (без клипа сквозь горы/углы)
+    else if (passStep(u.x, u.y, nx, u.y)) u.x = nx;                  // скольжение вдоль стены по X
+    else if (passStep(u.x, u.y, u.x, ny)) u.y = ny;                  // по Y
+    return d - step <= 0.12;
   }
   function separate(dt) {
     const n = G.units.length;
@@ -81012,11 +81047,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       for (let j = i + 1; j < n; j++) {
         const b = G.units[j];
         const dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy;
-        if (d2 > 0.36 || d2 < 1e-6) continue;
-        const d = Math.sqrt(d2), push = (0.6 - d) * 0.5;
+        if (d2 > 0.3 || d2 < 1e-6) continue;                          // мягче: раздвигаем только при реальном наложении
+        const d = Math.sqrt(d2), push = (0.55 - d) * 0.3;
         const ux = dx / d * push, uy = dy / d * push;
-        if (passT(a.x - ux, a.y - uy)) { a.x -= ux; a.y -= uy; }
-        if (passT(b.x + ux, b.y + uy)) { b.x += ux; b.y += uy; }
+        if (passStep(a.x, a.y, a.x - ux, a.y - uy)) { a.x -= ux; a.y -= uy; }
+        if (passStep(b.x, b.y, b.x + ux, b.y + uy)) { b.x += ux; b.y += uy; }
       }
     }
   }
@@ -81049,12 +81084,13 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const eco = G.diff.eco;
     // авто-добыча (боты не отвечают на слова)
     const y = gatherYield(f.id);
-    f.gold += Math.round((y.gold + 10) * eco); f.food += Math.round((y.food + 7) * eco); f.wood += Math.round((y.wood + 5) * eco);
-    f.uran += Math.round((y.uran || 0) * eco) + (f.era >= 4 ? Math.round(2 * eco) : 0); // уран в эпоху будущего
-    // развитие эпохи (боты — без слов): идут в будущее и при нужде копят ресурс
-    const cap = G.diff.eraCap || 2, canEra = f.era < cap && bldsOf(f.id).some(b => b.id === 'academy');
+    f.gold += Math.round((y.gold + 6) * eco); f.food += Math.round((y.food + 5) * eco); f.wood += Math.round((y.wood + 4) * eco);
+    f.uran += Math.round((y.uran || 0) * eco) + (f.era >= 4 ? Math.round(1.5 * eco) : 0); // уран в эпоху будущего
+    // развитие эпохи (боты — без слов): есть минимум времени на эпоху (eraGate), чтобы не улетали в будущее
+    const cap = G.diff.eraCap || 2, gate = G.diff.eraGate || 120;
+    const canEra = f.era < cap && G.time >= (f.era + 1) * gate && bldsOf(f.id).some(b => b.id === 'academy');
     let saveEra = false;
-    if (canEra) { const c = eraCost(f.era + 1); if (canPay(f, c) && Math.random() < (w.tech || .6) * 0.65) { pay(f, c); f.era++; } else if (f.gold < c.gold && Math.random() < (w.tech || .6) * 0.7) saveEra = true; }
+    if (canEra) { const c = eraCost(f.era + 1); if (canPay(f, c) && Math.random() < (w.tech || .6) * 0.4) { pay(f, c); f.era++; } else if (f.gold < c.gold && Math.random() < (w.tech || .6) * 0.6) saveEra = true; }
     // строительство
     const myB = bldsOf(f.id);
     const counts = {}; for (const b of myB) counts[b.id] = (counts[b.id] || 0) + 1;
@@ -81072,7 +81108,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     else if (Math.random() < w.expand) wish = 'house';
     if (wish && !saveEra) botBuild(f, wish);
     // ракеты (эпоха будущего)
-    if (f.era >= 4) { const silo = bldsOf(f.id).find(b => b.id === 'silo'); if (silo && (silo.q || []).length < 1 && Math.random() < w.aggro * 0.5) { const opts = MISSILES.filter(m => canPay(f, m.cost)); if (opts.length) { const m = opts[rnd(opts.length)]; pay(f, m.cost); silo.q = silo.q || []; silo.q.push({ missile: m, t: m.build }); } } }
+    if (f.era >= 4) { const silo = bldsOf(f.id).find(b => b.id === 'silo'); if (silo && (silo.q || []).length < 1 && Math.random() < w.aggro * 0.3) { const opts = MISSILES.filter(m => canPay(f, m.cost)); if (opts.length) { const m = opts[rnd(opts.length)]; pay(f, m.cost); silo.q = silo.q || []; silo.q.push({ missile: m, t: m.build }); } } }
     // найм (разнообразно)
     botTrain(f, w);
     // улучшения
@@ -81454,7 +81490,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   function terrainObj(t) {
     const cx = isoX(t.x, t.y), cy = isoY(t.x, t.y);
-    if (t.terrain === 'mountain') drawMountain(cx, cy);
+    if (t.terrain === 'mountain') drawMountain(cx, cy, t);
     else if (t.terrain === 'forest') drawTrees(cx, cy, t);
     if (t.gold && !bldAt(t.x, t.y)) drawGold(cx, cy);
     if (t.uran && !bldAt(t.x, t.y)) drawUranTile(cx, cy);
@@ -81476,7 +81512,27 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     return { x: cx, y: cy - h, dx, dy, tN, tE, tS, tW };
   }
   function flag(x, y, col) { ctx.strokeStyle = '#5A4632'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 15); ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x + 11, y - 12); ctx.lineTo(x, y - 9); ctx.closePath(); ctx.fill(); }
-  function drawMountain(cx, cy) { const t = isoBox(cx, cy, HW * 0.86, TH * 1.6, '#B2A698', '#8E8276', '#6F665B'); ctx.fillStyle = TER.mountain.snow || '#EDE8E0'; poly([t.tN, [t.tN[0] + t.dx * 0.5, t.tN[1] + t.dy * 0.5], [t.x, t.y], [t.tN[0] - t.dx * 0.5, t.tN[1] + t.dy * 0.5]]); }
+  function drawMountain(cx, cy, t) {
+    const g = TER.mountain;
+    const n = t ? decoHash(t.x * 3 + 7, t.y * 3 + 2) : 0.5;   // детерминированная вариация высоты
+    const H = TH * (1.25 + n * 1.7), w = HW * (0.96 + n * 0.12);
+    const apex = [cx, cy - H], bL = [cx - w, cy + HH * 0.22], bR = [cx + w, cy + HH * 0.22], bB = [cx, cy + HH * 0.58];
+    // мягкая тень у подножия
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(cx, cy + HH * 0.5, w * 0.95, HH * 0.6, 0, 0, 7); ctx.fill();
+    // вспомогательный пик-сосед (ощущение хребта)
+    if (n > 0.4) { const sx = cx - w * 0.6, sh = H * (0.5 + n * 0.2); ctx.fillStyle = g.rock; poly([[sx, cy - sh], [sx - w * 0.52, cy + HH * 0.22], [sx + w * 0.34, cy + HH * 0.22]]); ctx.strokeStyle = 'rgba(40,34,30,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx - w * 0.52, cy + HH * 0.22); ctx.lineTo(sx, cy - sh); ctx.stroke(); }
+    // основная гора: светлая и теневая грани
+    ctx.fillStyle = g.b; poly([apex, bL, bB]);               // освещённая
+    ctx.fillStyle = g.rock; poly([apex, bR, bB]);            // в тени
+    // контур и гребень
+    ctx.strokeStyle = 'rgba(38,32,28,.42)'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(bL[0], bL[1]); ctx.lineTo(apex[0], apex[1]); ctx.lineTo(bR[0], bR[1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(apex[0], apex[1]); ctx.lineTo(bB[0], bB[1]); ctx.stroke();
+    // скальные сколы (пара штрихов на теневой грани)
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + w * 0.2, cy - H * 0.55); ctx.lineTo(cx + w * 0.45, cy - H * 0.2); ctx.stroke();
+    // снежная шапка на высоких вершинах
+    if (n > 0.32) { const sc = H * (0.2 + n * 0.14); ctx.fillStyle = g.snow; ctx.beginPath(); ctx.moveTo(apex[0], apex[1]); ctx.lineTo(cx - w * 0.3, cy - H + sc); ctx.lineTo(cx - w * 0.08, cy - H + sc * 0.6); ctx.lineTo(cx + w * 0.12, cy - H + sc); ctx.lineTo(cx + w * 0.3, cy - H + sc * 0.8); ctx.closePath(); ctx.fill(); }
+  }
   function drawTrees(cx, cy, t) {
     const g = TER.forest; const n = clamp(t.trees || 2, 1, 3); const spots = [[-9, 2], [9, 3], [0, -3]];
     for (let i = 0; i < n; i++) { const x = cx + spots[i][0], y = cy + spots[i][1]; ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); ctx.ellipse(x, y + 7, 7.5, 3, 0, 0, 7); ctx.fill(); ctx.fillStyle = g.trunk; ctx.fillRect(x - 1.5, y, 3, 8); ctx.fillStyle = g.tree; ctx.beginPath(); ctx.arc(x, y - 2, 7, 0, 7); ctx.arc(x - 4, y + 1, 5, 0, 7); ctx.arc(x + 4, y + 1, 5, 0, 7); ctx.fill(); ctx.fillStyle = g.tree2 || g.tree; ctx.beginPath(); ctx.arc(x - 1, y - 1, 4.5, 0, 7); ctx.arc(x + 3, y, 3.5, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x - 2.5, y - 4, 2.6, 0, 7); ctx.fill(); }

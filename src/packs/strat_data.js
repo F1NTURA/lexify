@@ -109,12 +109,13 @@
   /* ---------- СЛОЖНОСТЬ ----------
      eraCap — до какой эпохи доходят боты. */
   const DIFFS = {
-    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.65, think: 5.0, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 180, ramp: 180 },
-    medium: { id: 'medium', name: 'Средняя',      eco: 0.95, think: 3.6, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 135, ramp: 160 },
-    hard:   { id: 'hard',   name: 'Сложная',      eco: 1.25, think: 2.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 100, ramp: 130 },
-    insane: { id: 'insane', name: 'Очень сложная', eco: 1.6,  think: 1.8, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 70,  ramp: 110 },
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85 },
   };
-  // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия выходит на максимум.
+  // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия выходит на максимум;
+  // eraGate — минимум секунд на каждую эпоху у ботов (не дают им уйти в будущее слишком быстро).
 
   const BIOMES = [
     { id: 'meadow', name: 'Луга',    base: 'grass',  forestMul: 1.0, goldMul: 1.0 },

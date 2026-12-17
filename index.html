@@ -81790,7 +81790,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
 
   function updateBanner() {
     const ban = root && root.querySelector('#st-banner'); if (!ban) return;
-    if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${ic('castle', 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
+    if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${bMenuIcon(G.placing, 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
     else if (G.launch) { const m = missDef(G.launch.mid); ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} Наведение: <b>${esc(m.name)}</b> — тапни цель</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
     else { ban.className = 'st-banner'; ban.innerHTML = ''; }
   }
@@ -81809,7 +81809,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   function panelHTML() {
     if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} Тапни по карте, куда ударит <b>${esc(m.name)}</b>.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
-    if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${ic('castle', 15)} <b>${esc(d.name)}</b>: ${hint} (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
+    if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${bMenuIcon(G.placing, 15)} <b>${esc(d.name)}</b>: ${hint} (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
     if (G.selBld) {
       const b = G.selBld; const prod = (b.def.produces || []).filter(id => unitDef(id).era <= facOf(0).era);
       let a = '<div class="st-acts">';
@@ -81819,7 +81819,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       a += '</div>';
       const hasAct = prod.length || b.def.research || b.def.missiles;
       const q = (b.q && b.q.length) ? `<div class="st-p-row">${b.q.map(j => `<span class="st-bl">${ic(j.def ? j.def.icon : 'flame', 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
-      return `<div class="st-p-h"><b>${esc(b.def.name)}</b> · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${hasAct ? a : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`}`;
+      return `<div class="st-p-h">${bMenuIcon(b.id, 15)} <b>${esc(b.def.name)}</b> · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${hasAct ? a : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`}`;
     }
     if (G.sel.length) {
       const by = {}; for (const u of G.sel) by[u.type.id] = (by[u.type.id] || 0) + 1;
@@ -81833,7 +81833,21 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   function subSheet(html) { const el = ensureRoot(); let sub = el.querySelector('.st-sub'); if (!sub) { sub = document.createElement('div'); sub.className = 'st-sub'; el.appendChild(sub); } sub.innerHTML = `<div class="st-sub-scrim" data-sub="close"></div><div class="st-sub-card">${html}</div>`; return sub; }
   function closeSub() { const el = ensureRoot(); const sub = el.querySelector('.st-sub'); if (sub) sub.remove(); }
 
-  const bIconName = id => id === 'tower' ? 'shield' : id === 'military' || id === 'factory' ? 'sword' : id === 'academy' ? 'book' : id === 'silo' || id === 'uranmine' ? 'flame' : 'castle';
+  // Отдельная узнаваемая иконка для КАЖДОГО здания (без чужих запасных глифов)
+  const BICON = {
+    townhall: '<path d="M3 21h18M5 21v-8m4 8v-8m6 8v-8m4 8v-8M4 13 12 7l8 6ZM12 7V4l3 1-3 1"/>',
+    house:    '<path d="M4 21v-9l8-6 8 6v9M4 21h16M10 21v-5h4v5"/>',
+    farm:     '<path d="M3 21v-7l5-3 5 3v7M3 21h10M6.5 21v-4h3v4M18 21V9m-2 0a2 2 0 0 1 4 0v12"/>',
+    mine:     '<path d="M4 20 15 9M11 5.3A7 7 0 0 1 19 9.8M19.7 5.3A7 7 0 0 0 14.5 13M13 7l4 4"/>',
+    barracks: '<path d="M4 21h16M6 21v-8l6-4 6 4v8M12 9V5l3 1-3 1M9 21v-5a3 3 0 0 1 6 0v5"/>',
+    academy:  '<path d="M12 6 3 10l9 4 9-4-9-4ZM7 12v4c0 1.3 2.5 2.4 5 2.4s5-1.1 5-2.4v-4M21 10v4"/>',
+    military: '<path d="M4 4 13 13m1 1 1.5 4.5L18 16l-4.5-1.5M4 4l-.8 3L6 7.5M20 4l-9 9m-1 1-1.5 4.5L6 16l4.5-1.5M20 4l.8 3L18 7.5"/>',
+    tower:    '<path d="M7 21V8L5 7V4h2v2h2V4h2v2h2V4h2v2h2v3l-2 1v13M5 21h14M10 21v-5h4v5"/>',
+    factory:  '<path d="M3 21V10l5 3V10l5 3V7l6 4v10ZM3 21h18M7 7V4h2v3"/>',
+    uranmine: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2 9.7 4.2m2.3 6L14.3 4.2M12 13.8 9.7 19.8m2.3-6L14.3 19.8M10.2 12 4.2 9.8m6 2.2L4.2 14.2m10-2.2 6-2.2m-6 2.2 6 2.2"/>',
+    silo:     '<path d="M12 2c2.4 1.8 3.5 4.6 3.5 7.5 0 2.4-1 4.7-3.5 6.4-2.5-1.7-3.5-4-3.5-6.4C8.5 6.6 9.6 3.8 12 2ZM12 5.5v3M9.3 14l-2 4.2m7.4-4.2 2 4.2M10 20.2h4"/>',
+  };
+  const bMenuIcon = (id, s) => { const p = BICON[id]; const sz = s || 20; return p ? `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>` : ic('castle', sz); };
   function renderBuildMenu() {
     const f = facOf(0);
     const rows = BUILDINGS.filter(b => b.id !== 'townhall').map(b => {
@@ -81843,7 +81857,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       const dis = !!reason;
       const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span>`;
       const tail = dis ? `${cost}<span class="st-reason">${esc(reason)}</span>` : `${cost}<span class="st-ok">${ic('check', 12)} можно</span>`;
-      return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(bIconName(b.id), 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
+      return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${bMenuIcon(b.id, 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
     }).join('');
     const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Выбери здание (зелёные — можно строить). Потом на карте подсветятся места, куда тапнуть. ${woodSVG(13)} Для любой постройки нужна древесина.</p>${rows}`);
     sub.onclick = e => {

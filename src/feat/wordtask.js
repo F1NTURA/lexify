@@ -169,7 +169,7 @@
 
   /* ---------- стили ---------- */
   const css = `
-#wordtask{position:fixed;inset:0;z-index:120;display:none}
+#wordtask{position:fixed;inset:0;z-index:2000;display:none}
 #wordtask.wt-on{display:block}
 #wordtask.wt-fade .wt-scrim{opacity:0}
 .wt-scrim{position:absolute;inset:0;background:rgba(10,12,20,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:opacity .24s ease}

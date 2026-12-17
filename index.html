@@ -57518,6 +57518,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     separate(dt);
     // чистка мёртвых
     G.units = G.units.filter(u => u.hp > 0);
+    if (G.sel.length) G.sel = G.sel.filter(u => u.hp > 0);
+    if (G.selBld && G.buildings.indexOf(G.selBld) < 0) G.selBld = null;
     // боты
     for (const f of G.factions) { if (f.id === 0 || !f.alive) continue; f.thinkCd -= dt; if (f.thinkCd <= 0) { f.thinkCd = G.diff.think * (0.8 + Math.random() * 0.4); botThink(f); } }
     checkEnd();
@@ -57780,6 +57782,29 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       },
     });
   }
+  // валидные тайлы под постройку def для фракции fid (в радиусе своих зданий)
+  function placeValid(def, fid) {
+    const mine = bldsOf(fid); if (!mine.length) return [];
+    const out = [], seen = new Set();
+    for (const b of mine) for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) {
+      if (Math.abs(dx) + Math.abs(dy) > BUILD_RADIUS) continue;
+      const x = b.gx + dx, y = b.gy + dy, k = x + ',' + y; if (seen.has(k)) continue; seen.add(k);
+      const t = tileAt(x, y); if (!t || !buildableTerr(t) || bldAt(x, y)) continue;
+      if (def.req === 'gold' && !t.gold) continue;
+      if (def.req === 'uran' && !t.uran) continue;
+      out.push(t);
+    }
+    return out;
+  }
+  // причина, по которой здание нельзя строить сейчас ('' = можно)
+  function buildReason(def, f) {
+    if (def.era > f.era) return 'эпоха: ' + eraName(def.era);
+    const c = bldCost(f.race, def);
+    if (f.wood < c.wood) return 'мало древесины';
+    if (!canPay(f, c)) return 'мало ресурсов';
+    if (!placeValid(def, f.id).length) return def.req === 'gold' ? 'нет жилы рядом' : def.req === 'uran' ? 'нет урана рядом' : 'нет места';
+    return '';
+  }
   function tryPlace(gx, gy) {
     const id = G.placing; const def = bldDef(id); if (!def) return;
     const f = facOf(0); const t = tileAt(gx, gy);
@@ -57793,7 +57818,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (f.wood < c.wood) { toastF(`${woodSVG(14)}<span>Нужна древесина: ${c.wood}</span>`); sndF('wrong'); return; }
     if (!canPay(f, c)) { toastF('<span>Не хватает золота или еды</span>'); sndF('wrong'); return; }
     pay(f, c); addBuilding(0, id, gx, gy, false); sndF('tap'); vibF(8);
-    G.placing = null; toastF(`<span>${esc(def.name)} построен${def.id === 'farm' || def.id === 'mine' ? 'а' : ''}</span>`); renderChrome();
+    G.placing = null; G.placeSet = null; G._ghost = null;
+    toastF(`<span>${esc(def.name)} построен${def.id === 'farm' || def.id === 'mine' ? 'а' : ''}</span>`); renderChrome();
   }
   function doTrain(b, uid) {
     const def = unitDef(uid); if (!def) return;
@@ -57971,6 +57997,19 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     ctx.translate(G.cam.ox, G.cam.oy); ctx.scale(G.cam.scale, G.cam.scale);
     if (G.terrain && G.terrain.canvas) ctx.drawImage(G.terrain.canvas, G.terrain.x, G.terrain.y);
     else { const order = G.grid.tiles.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y)); for (const t of order) groundTile(t); for (const t of order) terrainObj(t); }
+    // подсветка мест под постройку
+    if (G.placing && G.placeSet) {
+      const pulse = 0.14 + 0.12 * (0.5 + 0.5 * Math.sin(ts / 260));
+      const vein = bldDef(G.placing).req; // 'gold'|'uran'|undefined
+      for (const i of G.placeSet) {
+        const t = G.grid.tiles[i], d = dcorners(t);
+        ctx.fillStyle = vein ? (vein === 'uran' ? `rgba(124,232,75,${pulse + .08})` : `rgba(255,210,63,${pulse + .08})`) : `rgba(80,200,110,${pulse})`;
+        diamondPath(d); ctx.fill();
+        ctx.strokeStyle = vein ? (vein === 'uran' ? '#3B8A1F' : '#C98600') : 'rgba(80,200,110,.9)'; ctx.lineWidth = vein ? 2.5 : 1.6; diamondPath(d); ctx.stroke();
+      }
+    }
+    // кольцо вокруг выбранного здания
+    if (G.selBld && G.buildings.indexOf(G.selBld) >= 0) { const d = dcorners(G.selBld); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.6; diamondPath(d); ctx.stroke(); }
     // маркеры приказов
     for (const m of G.markers) { const x = isoX(m.x, m.y), y = isoY(m.x, m.y), r = 10 * m.t + 4; ctx.strokeStyle = m.atk ? 'rgba(233,60,63,.9)' : 'rgba(80,200,110,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
     // динамика: здания + юниты в одном порядке глубины
@@ -58115,7 +58154,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     // очередь производства
     if (b.q && b.q.length) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(cx - 12, cy - TH * 2.1, 24, 4); ctx.fillStyle = '#6FD08C'; const jb = (b.q[0].def || b.q[0].missile); const prog = 1 - clamp(b.q[0].t / ((jb && jb.build) || 1), 0, 1); ctx.fillRect(cx - 12, cy - TH * 2.1, 24 * prog, 4); }
   }
-  function drawGhost(gx, gy) { const cx = isoX(gx, gy), cy = isoY(gx, gy); const t = tileAt(gx, gy); const ok = t && buildableTerr(t) && !bldAt(gx, gy) && bldsOf(0).some(b => Math.abs(b.gx - gx) + Math.abs(b.gy - gy) <= BUILD_RADIUS); ctx.globalAlpha = 0.6; const d = { N: [cx, cy - HH], E: [cx + HW, cy], S: [cx, cy + HH], W: [cx - HW, cy] }; ctx.fillStyle = ok ? 'rgba(80,200,110,.5)' : 'rgba(233,60,63,.5)'; diamondPath(d); ctx.fill(); ctx.globalAlpha = 1; }
+  function drawGhost(gx, gy) { const cx = isoX(gx, gy), cy = isoY(gx, gy); const t = tileAt(gx, gy); const ok = !!(t && G.placeSet && G.placeSet.has(t.i)); const d = { N: [cx, cy - HH], E: [cx + HW, cy], S: [cx, cy + HH], W: [cx - HW, cy] }; ctx.fillStyle = ok ? 'rgba(80,200,110,.55)' : 'rgba(233,60,63,.5)'; diamondPath(d); ctx.fill(); ctx.strokeStyle = ok ? '#2E8B4E' : '#E5403B'; ctx.lineWidth = 2; diamondPath(d); ctx.stroke(); }
 
   /* ---- юниты (фигурки по родам войск) ---- */
   function drawUnit(u) {
@@ -58241,6 +58280,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       <header class="st-top" id="st-head"></header>
       <div class="st-legend" id="st-legend"></div>
       <div class="st-stage"><canvas id="st-canvas"></canvas>
+        <div class="st-banner" id="st-banner"></div>
         <div class="st-zoom"><button class="st-zb" data-act="zin">+</button><button class="st-zb" data-act="zout">−</button><button class="st-zb" data-act="zfit">${ic('target', 16)}</button></div></div>
       <div class="st-panel" id="st-panel"></div>
       <div class="st-bar" id="st-bar"></div></div>`;
@@ -58264,7 +58304,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (act === 'buildMenu') return renderBuildMenu();
     if (act === 'selectMode') { G.selectMode = !G.selectMode; sndF('tap'); return renderChrome(); }
     if (act === 'selAll') { selectAllArmy(); return; }
-    if (act === 'cancelPlace') { G.placing = null; G._ghost = null; return renderChrome(); }
+    if (act === 'cancelPlace') { G.placing = null; G._ghost = null; G.placeSet = null; return renderChrome(); }
     if (act === 'cancelLaunch') { G.launch = null; return renderChrome(); }
     if (act === 'trainMenu' && G.selBld) return renderTrainMenu(G.selBld);
     if (act === 'siloMenu' && G.selBld) return renderSilo(G.selBld);
@@ -58287,9 +58327,15 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg"><i style="background:${x.color}"></i>${esc(x.isPlayer ? 'Ты' : x.name)} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
   }
 
+  function updateBanner() {
+    const ban = root && root.querySelector('#st-banner'); if (!ban) return;
+    if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${ic('castle', 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
+    else if (G.launch) { const m = missDef(G.launch.mid); ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} Наведение: <b>${esc(m.name)}</b> — тапни цель</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
+    else { ban.className = 'st-banner'; ban.innerHTML = ''; }
+  }
   function renderChrome() {
     const el = root; if (!el || !el.querySelector('#st-head')) return;
-    updateHUD();
+    updateHUD(); updateBanner();
     const pan = el.querySelector('#st-panel'), bar = el.querySelector('#st-bar');
     pan.innerHTML = panelHTML();
     const f = facOf(0);
@@ -58301,8 +58347,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       <button class="st-abtn" data-act="selAll">${ic('flag', 17)} Все</button>`;
   }
   function panelHTML() {
-    if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h">${ic('flame', 15)} Пуск: <b>${esc(m.name)}</b> — тапни ЦЕЛЬ на карте.</div><button class="st-btn soft" data-act="cancelLaunch">Отмена</button>`; }
-    if (G.placing) { const d = bldDef(G.placing); return `<div class="st-p-h">${ic('castle', 15)} Ставим: <b>${esc(d.name)}</b> — тапни землю у своих зданий (радиус ${BUILD_RADIUS}).</div><button class="st-btn soft" data-act="cancelPlace">Отмена</button>`; }
+    if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} Тапни по карте, куда ударит <b>${esc(m.name)}</b>.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
+    if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${ic('castle', 15)} <b>${esc(d.name)}</b>: ${hint} (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
     if (G.selBld) {
       const b = G.selBld; const prod = (b.def.produces || []).filter(id => unitDef(id).era <= facOf(0).era);
       let a = '<div class="st-acts">';
@@ -58316,10 +58362,10 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     }
     if (G.sel.length) {
       const by = {}; for (const u of G.sel) by[u.type.id] = (by[u.type.id] || 0) + 1;
-      const chips = Object.keys(by).map(id => { const d = unitDef(id); return `<span class="st-bl">${ic(d.icon, 13)}${d.name} ×${by[id]}</span>`; }).join('');
-      return `<div class="st-p-h">Выделено: ${G.sel.length} · тапни точку — идти, врага — атаковать</div><div class="st-p-row">${chips}</div>`;
+      const chips = Object.keys(by).map(id => { const d = unitDef(id); return `<span class="st-bl">${ic(d.icon, 13)}${esc(d.name)} ×${by[id]}</span>`; }).join('');
+      return `<div class="st-p-h"><b>Выбрано: ${G.sel.length} ${G.sel.length === 1 ? 'юнит' : G.sel.length < 5 ? 'юнита' : 'юнитов'}</b></div><div class="st-p-row">${chips}</div><div class="st-p-h st-hint">Тапни поле — идти в точку · тапни врага/здание — атаковать.</div>`;
     }
-    return `<div class="st-p-h st-hint">Тап по юниту — выбрать; «Рамка» — выделить область; тап по своему зданию — управлять. ${woodSVG(13)} Руби лес экономикой и строй.</div>`;
+    return `<div class="st-p-h st-hint">Тап по юниту — выбрать, «Рамка» — область, «Все» — вся армия. Тап по своему зданию — управлять им. Жми «Строить», чтобы поставить ${woodSVG(13)} шахту и прочее.</div>`;
   }
 
   /* ---- вложенные листы ---- */
@@ -58329,14 +58375,24 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   const bIconName = id => id === 'tower' ? 'shield' : id === 'military' || id === 'factory' ? 'sword' : id === 'academy' ? 'book' : id === 'silo' || id === 'uranmine' ? 'flame' : 'castle';
   function renderBuildMenu() {
     const f = facOf(0);
-    const rows = BUILDINGS.filter(b => b.id !== 'townhall' && b.era <= f.era).map(b => {
-      const c = bldCost(f.race, b); const noWood = f.wood < c.wood; const dis = !canPay(f, c);
-      return `<button class="st-opt ${dis ? 'dis' : ''} ${noWood ? 'nowood' : ''}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(bIconName(b.id), 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}</small></span><span class="st-opt-c">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span></button>`;
+    const rows = BUILDINGS.filter(b => b.id !== 'townhall').map(b => {
+      const c = bldCost(f.race, b);
+      const reqNote = b.req === 'gold' ? ' · на золотой жиле' : b.req === 'uran' ? ' · на урановой жиле' : '';
+      const reason = buildReason(b, f);
+      const dis = !!reason;
+      const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span>`;
+      const tail = dis ? `${cost}<span class="st-reason">${esc(reason)}</span>` : `${cost}<span class="st-ok">${ic('check', 12)} можно</span>`;
+      return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${ic(bIconName(b.id), 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
     }).join('');
-    const locked = BUILDINGS.filter(b => b.era > f.era).map(b => `${esc(b.name)} (${esc(eraName(b.era))})`);
-    const note = locked.length ? `<p class="st-note">Позже откроются: ${locked.join(', ')}.</p>` : '';
-    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">${woodSVG(13)} Для любой постройки нужна древесина. Затем тапни место у своей базы.</p>${rows}${note}`);
-    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const b = e.target.closest('[data-bld]'); if (!b || b.disabled) return; G.placing = b.dataset.bld; closeSub(); renderChrome(); };
+    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Выбери здание (зелёные — можно строить). Потом на карте подсветятся места, куда тапнуть. ${woodSVG(13)} Для любой постройки нужна древесина.</p>${rows}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const b = e.target.closest('[data-bld]'); if (!b || b.disabled) return;
+      const def = bldDef(b.dataset.bld); const valid = placeValid(def, 0);
+      if (!valid.length) { toastF(`<span>${esc(buildReason(def, f) || 'Нет места')}</span>`); sndF('wrong'); return; }
+      G.placing = def.id; G.placeSet = new Set(valid.map(t => t.i)); G._ghost = null;
+      closeSub(); sndF('tap'); renderChrome();
+    };
   }
   function renderTrainMenu(b) {
     const f = facOf(0), cap = popCap(0), used = popUsed(0);
@@ -58510,6 +58566,24 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
 .st-era-box .st-btn{margin-top:2px;width:100%}
 .st-sub-h2{font-size:13px;font-weight:800;color:var(--fg-2,#777);margin:12px 0 7px}
 .st-pips.big{display:flex;gap:4px;margin:2px 0 8px}.st-pips.big i{width:10px;height:10px;border-radius:50%;background:rgba(127,127,127,.3)}.st-pips.big i.on{background:var(--gold-ink,#B87D0A)}
+/* UX-проход: баннер режима, причины, состояния кнопок */
+.st-banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);max-width:94%;display:none}
+.st-banner.on{display:flex;align-items:center;gap:8px;background:var(--accent,#2E6BE6);color:#fff;padding:7px 8px 7px 13px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.32);font-weight:700;font-size:13px;animation:st-pop .2s}
+.st-banner.on.fire{background:#C0352B}
+.st-banner span{min-width:0}.st-banner b{font-weight:800}.st-banner svg{vertical-align:-2px}
+.st-ban-x{flex:none;display:inline-flex;align-items:center;gap:3px;background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:10px;padding:7px 11px;font-weight:700;font-size:13px}
+.st-ban-x:active{transform:scale(.95)}
+.st-opt{min-height:58px}
+.st-opt.dis{opacity:.72}
+.st-opt.go{box-shadow:0 0 0 2px var(--green-ink,#30a14e) inset}
+.st-opt-c.col{flex-direction:column;align-items:flex-end;gap:3px;text-align:right}
+.st-cost{display:inline-flex;align-items:center;gap:2px;color:var(--gold-ink,#B87D0A);font-weight:800;font-size:12px}
+.st-cost svg,.st-cost .coin{width:12px;height:12px;vertical-align:-1px}
+.st-reason{font-size:10.5px;font-weight:800;color:var(--red-ink,#e5383b);background:var(--red-soft,rgba(229,56,59,.14));padding:2px 7px;border-radius:8px;white-space:nowrap}
+.st-ok{font-size:11px;font-weight:800;color:var(--green-ink,#30a14e)}.st-ok svg{vertical-align:-1px}
+.st-btn.wide{flex:1;width:100%}
+.st-abtn{min-height:52px}
+.st-abtn:disabled{opacity:.5}
 `);
 
   /* ================================================================== */

@@ -6027,6 +6027,102 @@ ACHS.push(
 })();
 
 ;
+/* ===== packs/strat_data.js ===== */
+/* =====================================================================
+   Lexify — Стратегия: данные (расы, войска, здания, карты, сложность).
+   Всё, что задаёт баланс и наполнение игры «Властелины слов» — здесь,
+   чтобы расширять до 10 рас / новых юнитов без правки движка.
+   Экспортирует window.STRAT_DATA. Движок — src/feat/strategy.js.
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  /* ---------- РАСЫ ----------
+     Каждая раса — свой ЯРКИЙ бонус. bonus-множители по умолчанию 1.
+       goldMul   — добыча золота в копях / на базе
+       foodMul   — добыча еды на фермах
+       infMul,rngMul,cavMul — сила пехоты / стрелков / конницы
+       atkMul,defMul        — общий множитель к атаке / обороне
+       buildMul  — стоимость построек
+       unitMul   — стоимость войск
+     color — фирменный цвет на карте. flag — полосы флага (для герба). */
+  const RACES = [
+    { id: 'egypt', name: 'Египет', color: '#E0A500', flag: ['#E8C84B', '#1F6FB2', '#E8C84B'],
+      tag: 'Золото копей +40%', desc: 'Пустынные рудокопы. Богатые копи дают больше золота — экономика с перевесом.',
+      bonus: { goldMul: 1.40 } },
+    { id: 'rome', name: 'Рим', color: '#C0352B', flag: ['#B0231B', '#E8C84B', '#B0231B'],
+      tag: 'Оборона +35%, башни крепче', desc: 'Легионы и крепости. Гарнизоны и башни держат удар — тяжело выбить из региона.',
+      bonus: { defMul: 1.35, towerMul: 1.4 } },
+    { id: 'vikings', name: 'Викинги', color: '#3E7CB1', flag: ['#2C5F82', '#CBD7E0', '#2C5F82'],
+      tag: 'Пехота +35% силы', desc: 'Берсерки севера. Свирепая пехота бьёт сильнее любой другой — напор в ближнем бою.',
+      bonus: { infMul: 1.35 } },
+    { id: 'aztec', name: 'Ацтеки', color: '#2EA06B', flag: ['#1C7A4E', '#E8C84B', '#1C7A4E'],
+      tag: 'Постройки дешевле на 30%', desc: 'Строители храмов. Здания возводятся дёшево — быстрое развитие базы и много башен.',
+      bonus: { buildMul: 0.70 } },
+    { id: 'mongols', name: 'Монголы', color: '#8A6A3B', flag: ['#6E5230', '#D9B877', '#6E5230'],
+      tag: 'Войска дешевле, конница +35%', desc: 'Орда всадников. Армии обходятся дёшево, а конница сметает всё на скаку.',
+      bonus: { unitMul: 0.72, cavMul: 1.35 } },
+    { id: 'japan', name: 'Япония', color: '#D64763', flag: ['#FFFFFF', '#D64763', '#FFFFFF'],
+      tag: 'Стрелки +30%, точный удар', desc: 'Лучники-самураи. Стрелки бьют метко и почти игнорируют стены врага.',
+      bonus: { rngMul: 1.30 } },
+  ];
+
+  /* ---------- ВОЙСКА ----------
+     str — базовая сила, pop — население, cost — золото/еда, kind — для бонусов рас.
+     pierce — доля бонуса башни, которую стрелки игнорируют. */
+  const UNITS = [
+    { id: 'inf', name: 'Ополчение', kind: 'inf', icon: 'sword', str: 3, pop: 1, cost: { gold: 20, food: 10 }, pierce: 0 },
+    { id: 'rng', name: 'Лучники', kind: 'rng', icon: 'target', str: 4, pop: 1, cost: { gold: 35, food: 10 }, pierce: 0.5 },
+    { id: 'cav', name: 'Конница', kind: 'cav', icon: 'bolt', str: 7, pop: 2, cost: { gold: 55, food: 25 }, pierce: 0 },
+  ];
+
+  /* ---------- ПОСТРОЙКИ ----------
+     max — максимальный уровень (апгрейд повышает эффект).
+     req: 'gold' — только на регионе с золотой жилой. */
+  const BUILDINGS = [
+    { id: 'farm',     name: 'Ферма',   icon: 'farm',     cost: { gold: 30, food: 0 },  max: 3, food: 9,  desc: 'Еда при сборе (+за уровень).' },
+    { id: 'mine',     name: 'Шахта',   icon: 'mine',     cost: { gold: 45, food: 0 },  max: 3, gold: 14, req: 'gold', desc: 'Золото при сборе. Только на жиле.' },
+    { id: 'barracks', name: 'Казарма', icon: 'barracks', cost: { gold: 60, food: 20 }, max: 2, pop: 3,  desc: 'Нанимать войско. +3 населения.' },
+    { id: 'tower',    name: 'Башня',   icon: 'tower',    cost: { gold: 50, food: 10 }, max: 3, def: 10, desc: 'Оборона региона (+за уровень).' },
+    { id: 'house',    name: 'Усадьба', icon: 'house',    cost: { gold: 25, food: 15 }, max: 3, pop: 4,  desc: '+4 к пределу населения.' },
+  ];
+
+  /* базовая добыча самого региона (база/обычный) */
+  const BASE_YIELD = { base: { gold: 8, food: 8, pop: 6 }, plain: { gold: 3, food: 3, pop: 0 } };
+
+  /* ---------- РАЗМЕРЫ КАРТЫ ----------
+     regions — число регионов, golds — сколько из них с золотой жилой,
+     par — эталон ходов для 3 звёзд, coin — базовая награда. */
+  const SIZES = {
+    small:  { id: 'small',  name: 'Малая',    regions: 7,  golds: 2, maxOpp: 2, par: 9,  coin: 70 },
+    medium: { id: 'medium', name: 'Средняя',  regions: 11, golds: 3, maxOpp: 3, par: 14, coin: 110 },
+    large:  { id: 'large',  name: 'Большая',  regions: 16, golds: 5, maxOpp: 5, par: 20, coin: 170 },
+  };
+
+  /* ---------- СЛОЖНОСТЬ ----------
+     eco — множитель дохода ботов, aggr — порог/охота к атаке (0..1),
+     builds — построек/найма за ход, coin — множитель награды, star — бонус к звёздам. */
+  const DIFFS = {
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.60, aggr: 0.28, builds: 1, coin: 1.0, star: 0.0, wt: 1 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.90, aggr: 0.48, builds: 2, coin: 1.4, star: 0.6, wt: 2 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 1.15, aggr: 0.66, builds: 3, coin: 1.9, star: 1.1, wt: 2 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.45, aggr: 0.84, builds: 4, coin: 2.6, star: 1.7, wt: 3 },
+  };
+
+  /* цвета для ботов (игрок получает цвет своей расы) */
+  const FACTION_COLORS = ['#C0352B', '#3E7CB1', '#2EA06B', '#8A6A3B', '#9B59B6', '#E0A500', '#D64763', '#16A085'];
+  const NEUTRAL = '#9AA0A8';
+
+  const ALLY_THRESH = 60;   // союз, если отношения выше
+  const WAR_THRESH = -40;   // открытая вражда ниже
+
+  (typeof window !== 'undefined' ? window : globalThis).STRAT_DATA = {
+    RACES, UNITS, BUILDINGS, BASE_YIELD, SIZES, DIFFS,
+    FACTION_COLORS, NEUTRAL, ALLY_THRESH, WAR_THRESH,
+  };
+})();
+
+;
 /* ===== packs/t1_tops.js ===== */
 /* Пакет t1: верх (слот top) — 20 костюмных вещей и 16 обычных.
    Слои: body — торс (обрезается по телу), sleeve(side) — рукав поверх руки,
@@ -51555,6 +51651,761 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
 })();
 
 ;
+/* ===== feat/clash.js ===== */
+'use strict';
+/* =====================================================================
+   Lexify — «Клэш слов»: клэш-ройал-подобная линейная битва.
+   ЭЛИКСИР добывается ТОЛЬКО правильными ответами на словесные вызовы
+   (window.WordTask.ask), а не временем. Копишь эликсир → выставляешь
+   отряды на двух линиях → уничтожаешь башню короля противника.
+
+   Публичное API:  window.ClashGame = { open: function(){...} }
+   Состояние (лучшие звёзды/уровень): S.ext.clash
+   Все глобали приложения — через typeof-гварды.
+   ===================================================================== */
+(() => {
+  /* ---------- безопасные обёртки над глобалями приложения ---------- */
+  const _icon = (n, s) => { try { return (typeof icon === 'function') ? icon(n, s) : ''; } catch (e) { return ''; } };
+  const _COIN = () => { try { return (typeof COIN !== 'undefined') ? COIN : '•'; } catch (e) { return '•'; } };
+  const _toast = (h, m) => { try { if (typeof toast === 'function') toast(h, m); } catch (e) { /* */ } };
+  const _snd = (n, x) => { try { if (typeof Snd !== 'undefined' && Snd && Snd.play) Snd.play(n, x); } catch (e) { /* */ } };
+  const _vib = p => { try { if (typeof vib === 'function') vib(p); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* */ } };
+  const _addCoins = n => { try { if (typeof addCoins === 'function') addCoins(n); } catch (e) { /* */ } };
+  const _mark = p => { try { if (typeof mark === 'function') mark(p); } catch (e) { /* */ } };
+  const S_ = () => { try { return (typeof S !== 'undefined') ? S : null; } catch (e) { return null; } };
+  const mainLang = () => { const s = S_(); return (s && s.mainLang) || undefined; };
+  const addStyle = css => { try { if (typeof window.addCSS === 'function') window.addCSS(css); else { const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); } } catch (e) { /* */ } };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+
+  /* ---------- баланс ---------- */
+  const MATCH = 150;            // длительность матча, сек
+  const SUDDEN = 30;            // последние N сек — внезапная смерть (двойной урон)
+  const ELIX_MAX = 10;
+  const ELIX_START = 6;
+  const ELIX_OK = 3;            // эликсир за верный ответ
+  const ELIX_NO = 1;           // эликсир за неверный ответ (мало)
+  const MAX_UNITS = 26;        // предохранитель по числу отрядов на сторону
+  const LANES = [28, 72];      // центр линий, % по ширине
+
+  // по уровням сложности: лёгкий, средний, сложный, очень сложный
+  const LV_NAME = ['Лёгкий', 'Средний', 'Сложный', 'Очень сложный'];
+  const E_RATE = [0.34, 0.48, 0.66, 0.90];   // эликсир бота в секунду
+  const E_MULT = [0.80, 1.00, 1.18, 1.35];   // множитель силы отрядов бота
+  const BOT_INT = [2.1, 1.5, 1.0, 0.65];     // как часто бот думает, сек
+  const DEF_PROB = [0.40, 0.65, 0.82, 0.96]; // вероятность, что бот защищается
+
+  // отряды. speed — %/сек по высоте поля; range/радиусы — в % высоты
+  const UNIT = {
+    swarm:  { name: 'Рой',      role: 'Быстрый', cost: 2, count: 3, hp: 38,  dmg: 17, iv: 0.7, speed: 15, range: 5,  sz: 24, ic: 'star',   col: '#30D158', targetsTowers: false },
+    archer: { name: 'Лучница',  role: 'Стрелок', cost: 3, count: 1, hp: 72,  dmg: 22, iv: 0.9, speed: 10, range: 24, sz: 30, ic: 'target', col: '#BF5AF2', targetsTowers: false },
+    knight: { name: 'Богатырь', role: 'Боец',    cost: 4, count: 1, hp: 270, dmg: 60, iv: 1.0, speed: 9,  range: 6,  sz: 38, ic: 'sword',  col: '#FF9F0A', targetsTowers: false },
+    giant:  { name: 'Таран',    role: 'Танк',    cost: 5, count: 1, hp: 680, dmg: 76, iv: 1.1, speed: 5.5, range: 7, sz: 50, ic: 'shield', col: '#0A84FF', targetsTowers: true },
+    bolt:   { name: 'Молния',   role: 'Удар',    cost: 4, count: 0, kind: 'spell', dmg: 185, towerDmg: 130, ic: 'bolt', col: '#FFD60A' },
+  };
+  const CARDS = ['swarm', 'archer', 'knight', 'giant', 'bolt'];
+
+  // башни
+  const T_LANE_HP = 420, T_KING_HP = 680;
+  const T_SHOT = 52, T_IV = 0.8, T_RANGE = 22;
+  const STRUCT_HALF = 6;       // «радиус» башни в % для сближения
+
+  /* ---------- состояние матча ---------- */
+  let G = null;
+  let RUN = 0;                  // поколение матча — старые таймеры/кадры игнорируются
+  let host = null;             // корневой оверлей
+
+  const king = side => G.towers.find(t => t.side === side && t.kind === 'king');
+
+  function makeTowers() {
+    const t = [];
+    const mk = (side, kind, lane, x, y, hp) => t.push({ side, kind, lane, x, y, hp, maxHp: hp, atk: Math.random() * T_IV, dead: false, el: null, hpEl: null });
+    // враг сверху
+    mk('e', 'king', -1, 50, 8, T_KING_HP);
+    mk('e', 'lane', 0, LANES[0], 17, T_LANE_HP);
+    mk('e', 'lane', 1, LANES[1], 17, T_LANE_HP);
+    // игрок снизу
+    mk('p', 'king', -1, 50, 92, T_KING_HP);
+    mk('p', 'lane', 0, LANES[0], 83, T_LANE_HP);
+    mk('p', 'lane', 1, LANES[1], 83, T_LANE_HP);
+    return t;
+  }
+
+  function newGame(level) {
+    RUN++;
+    G = {
+      run: RUN, level,
+      time: MATCH, over: false, result: null, sudden: false,
+      pElixir: ELIX_START, eElixir: ELIX_START,
+      units: [], uid: 0,
+      towers: makeTowers(),
+      sel: null, busyAsk: false,
+      downs: { p: 0, e: 0 },     // сколько башен потеряла сторона
+      eRate: E_RATE[level], eMult: E_MULT[level], botNext: BOT_INT[level], botAcc: 0,
+      raf: 0, last: 0,
+    };
+  }
+
+  /* ---------- геометрия ---------- */
+  let arena = null;
+  const aw = () => (arena ? arena.clientWidth : 360);
+  const ah = () => (arena ? arena.clientHeight : 560);
+  const laneX = lane => LANES[lane] / 100 * aw();
+
+  /* ---------- отряды ---------- */
+  function unitArt(def, side) {
+    const col = side === 'p' ? 'var(--accent)' : 'var(--red-ink)';
+    return `<div class="cu-core" style="background:${col}">${_icon(def.ic, Math.round(def.sz * 0.52))}</div>`;
+  }
+  function spawnUnit(type, lane, side, y, idx, n) {
+    if (G.units.filter(u => u.side === side && !u.dead).length >= MAX_UNITS) return;
+    const def = UNIT[type];
+    const mult = side === 'e' ? G.eMult : 1;
+    const spread = (n > 1) ? ((idx - (n - 1) / 2) * 18) : ((Math.random() - 0.5) * 12);
+    const u = {
+      id: ++G.uid, type, side, lane, y,
+      jit: spread,
+      hp: Math.round(def.hp * (type === 'giant' ? 1 : mult)),
+      maxHp: Math.round(def.hp * (type === 'giant' ? 1 : mult)),
+      dmg: def.dmg * mult, iv: def.iv, speed: def.speed, range: def.range, sz: def.sz,
+      targetsTowers: !!def.targetsTowers, atk: 0, dead: false, el: null, hpEl: null, coreEl: null,
+    };
+    const el = document.createElement('div');
+    el.className = 'cu cu-' + side;
+    el.style.setProperty('--sz', def.sz + 'px');
+    el.innerHTML = `<div class="cu-hp"><i></i></div><div class="cu-body">${unitArt(def, side)}</div>`;
+    arena.appendChild(el);
+    u.el = el; u.hpEl = el.querySelector('.cu-hp i'); u.coreEl = el.querySelector('.cu-core');
+    G.units.push(u);
+    posUnit(u);
+    return u;
+  }
+  function posUnit(u) {
+    const x = laneX(u.lane) + u.jit;
+    const y = u.y / 100 * ah();
+    u.el.style.transform = `translate3d(${x}px,${y}px,0)`;
+  }
+  function hurtUnit(u, dmg) {
+    if (u.dead) return;
+    u.hp -= dmg;
+    if (u.coreEl) { u.coreEl.classList.remove('hit'); void u.coreEl.offsetWidth; u.coreEl.classList.add('hit'); }
+    if (u.hp <= 0) killUnit(u);
+  }
+  function killUnit(u) {
+    if (u.dead) return;
+    u.dead = true;
+    if (u.el) { u.el.classList.add('cu-die'); const el = u.el; setTimeout(() => { if (el && el.parentNode) el.parentNode.removeChild(el); }, 260); }
+  }
+
+  /* ---------- башни ---------- */
+  function hurtTower(t, dmg) {
+    if (t.dead) return;
+    t.hp -= (G.sudden ? dmg * 1.6 : dmg);
+    if (t.el) { t.el.classList.remove('hit'); void t.el.offsetWidth; t.el.classList.add('hit'); }
+    if (t.hp <= 0) {
+      t.hp = 0; t.dead = true; G.downs[t.side]++;
+      if (t.el) t.el.classList.add('ct-dead');
+      _snd('hit'); _vib([20, 40, 20]);
+      floatText(t.x, t.y, t.side === 'e' ? 'Башня пала!' : 'Башня потеряна', t.side === 'e' ? 'good' : 'bad');
+    }
+  }
+
+  /* ---------- наведение ---------- */
+  function laneStruct(side, lane) {
+    const foe = side === 'p' ? 'e' : 'p';
+    const lt = G.towers.find(t => t.side === foe && t.kind === 'lane' && t.lane === lane && !t.dead);
+    if (lt) return lt;
+    return G.towers.find(t => t.side === foe && t.kind === 'king' && !t.dead);
+  }
+  function acquire(u) {
+    if (!u.targetsTowers) {
+      let best = null, bd = 1e9;
+      for (const o of G.units) {
+        if (o.dead || o.side === u.side || o.lane !== u.lane) continue;
+        const d = Math.abs(o.y - u.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best && bd <= u.range) return { kind: 'unit', obj: best, y: best.y };
+    }
+    const s = laneStruct(u.side, u.lane);
+    if (s) return { kind: 'tower', obj: s, y: s.y };
+    return null;
+  }
+
+  /* ---------- шаг симуляции ---------- */
+  function step(dt) {
+    // эликсир бота
+    G.eElixir = Math.min(ELIX_MAX, G.eElixir + G.eRate * dt);
+    botTick(dt);
+
+    // отряды: наведение, движение, атака
+    for (const u of G.units) {
+      if (u.dead) continue;
+      const tgt = acquire(u);
+      if (!tgt) continue;
+      const stopDist = tgt.kind === 'tower' ? (u.range + STRUCT_HALF * 0.8) : (u.range * 0.9);
+      const dist = Math.abs(u.y - tgt.y);
+      if (dist > stopDist) {
+        const dir = tgt.y < u.y ? -1 : 1;
+        const stepPx = Math.min(u.speed * dt, dist - stopDist);
+        u.y = clamp(u.y + dir * stepPx, 3, 97);
+        posUnit(u);
+      } else {
+        u.atk -= dt;
+        if (u.atk <= 0) {
+          u.atk = u.iv;
+          const dmg = u.dmg * (G.sudden ? 1.6 : 1);
+          if (tgt.kind === 'unit') { hurtUnit(tgt.obj, dmg); bump(u); }
+          else { hurtTower(tgt.obj, dmg); bump(u); }
+          _snd('tick');
+        }
+      }
+    }
+
+    // башни отстреливают ближайший вражеский отряд в радиусе
+    for (const t of G.towers) {
+      if (t.dead) continue;
+      t.atk -= dt;
+      if (t.atk > 0) continue;
+      let best = null, bd = 1e9;
+      for (const u of G.units) {
+        if (u.dead || u.side === t.side) continue;
+        const dy = Math.abs(u.y - t.y);
+        const dx = Math.abs(LANES[u.lane] - t.x);
+        if (dy <= T_RANGE && dx <= 48) { const d = dy + dx * 0.3; if (d < bd) { bd = d; best = u; } }
+      }
+      if (best) { t.atk = T_IV; hurtUnit(best, T_SHOT * (G.sudden ? 1.6 : 1)); shot(t, best); }
+    }
+
+    // чистим мёртвых из массива
+    if (G.units.length > 40) G.units = G.units.filter(u => !u.dead);
+
+    // башни HP
+    for (const t of G.towers) if (t.hpEl) { const f = clamp(t.hp / t.maxHp, 0, 1); t.hpEl.style.transform = 'scaleX(' + f + ')'; }
+    for (const u of G.units) if (!u.dead && u.hpEl) { const f = clamp(u.hp / u.maxHp, 0, 1); u.hpEl.style.transform = 'scaleX(' + f + ')'; }
+
+    // победа/поражение
+    const ek = king('e'), pk = king('p');
+    if (ek.dead) return endGame('win');
+    if (pk.dead) return endGame('lose');
+
+    // время
+    G.time -= dt;
+    if (!G.sudden && G.time <= SUDDEN) { G.sudden = true; banner('Внезапная смерть!'); }
+    updateHud();
+    if (G.time <= 0) return timeUp();
+  }
+
+  function bump(u) { if (u.coreEl) { u.coreEl.classList.remove('atk'); void u.coreEl.offsetWidth; u.coreEl.classList.add('atk'); } }
+
+  /* ---------- бот ---------- */
+  function botTick(dt) {
+    G.botAcc += dt;
+    if (G.botAcc < G.botNext) return;
+    G.botAcc = 0;
+    G.botNext = BOT_INT[G.level] * (0.75 + Math.random() * 0.6);
+    const afford = CARDS.filter(id => UNIT[id].cost <= G.eElixir && UNIT[id].kind !== 'spell' || (UNIT[id].kind === 'spell' && UNIT[id].cost <= G.eElixir));
+    const units = CARDS.filter(id => UNIT[id].kind !== 'spell' && UNIT[id].cost <= G.eElixir);
+    if (!units.length && !afford.length) return;
+
+    // угрозы: отряды игрока, зашедшие на половину врага
+    const threats = G.units.filter(u => u.side === 'p' && !u.dead && u.y < 56);
+    let lane, choice;
+
+    if (threats.length && Math.random() < DEF_PROB[G.level]) {
+      // защита: линия с самой опасной угрозой + контр-карта
+      const score = [0, 0];
+      for (const u of threats) score[u.lane] += u.maxHp;
+      lane = score[0] >= score[1] ? 0 : 1;
+      const heavy = threats.some(u => u.maxHp >= 220);
+      const swarmy = threats.filter(u => u.type === 'swarm').length >= 2;
+      if (heavy && units.includes('swarm')) choice = 'swarm';
+      else if (swarmy && units.includes('knight')) choice = 'knight';
+      else if (units.includes('archer')) choice = 'archer';
+      else choice = units[0];
+      // молния по скоплению роя на сложных уровнях
+      if (swarmy && G.level >= 2 && UNIT.bolt.cost <= G.eElixir && Math.random() < 0.5) { castSpell('bolt', lane, 'e'); G.eElixir -= UNIT.bolt.cost; return; }
+    } else {
+      // атака: пушим линию, где у нас уже есть отряды, иначе случайно
+      const mine = [0, 0];
+      for (const u of G.units) if (u.side === 'e' && !u.dead) mine[u.lane]++;
+      lane = (mine[0] === mine[1]) ? rnd(2) : (mine[0] > mine[1] ? 0 : 1);
+      // ценность: на высоких уровнях копим на танк
+      if (units.includes('giant') && (G.level >= 2 ? Math.random() < 0.5 : Math.random() < 0.28)) choice = 'giant';
+      else if (units.length) choice = weighted(units, G.level);
+      if (!choice && G.eElixir >= UNIT.giant.cost) return; // копим
+    }
+    if (!choice) return;
+    G.eElixir -= UNIT[choice].cost;
+    deploy(choice, lane, 'e');
+  }
+  function weighted(ids, lv) {
+    // на высоких уровнях выше вес дорогих карт
+    const w = ids.map(id => ({ id, w: 1 + (lv >= 2 ? UNIT[id].cost * 0.5 : (6 - UNIT[id].cost) * 0.4) }));
+    let s = w.reduce((a, b) => a + b.w, 0), r = Math.random() * s;
+    for (const x of w) { r -= x.w; if (r <= 0) return x.id; }
+    return ids[0];
+  }
+
+  /* ---------- развёртывание ---------- */
+  function deploy(type, lane, side) {
+    const def = UNIT[type];
+    if (def.kind === 'spell') { castSpell(type, lane, side); return; }
+    const y0 = side === 'p' ? 79 : 21;
+    const n = def.count || 1;
+    for (let i = 0; i < n; i++) spawnUnit(type, lane, side, y0 + (Math.random() - 0.5) * 3, i, n);
+    _snd('tap'); _vib(10);
+    deployFx(lane, y0, side);
+  }
+  function castSpell(type, lane, side) {
+    const def = UNIT[type], foe = side === 'p' ? 'e' : 'p';
+    const mult = side === 'e' ? G.eMult : 1;
+    for (const u of G.units) { if (u.dead || u.side !== foe || u.lane !== lane) continue; hurtUnit(u, def.dmg * mult); }
+    const lt = G.towers.find(t => t.side === foe && t.kind === 'lane' && t.lane === lane && !t.dead);
+    if (lt) hurtTower(lt, def.towerDmg * mult);
+    _snd('hit'); _vib([15, 20, 15]);
+    spellFx(lane, side);
+  }
+
+  /* ---------- игрок: тап по полю ---------- */
+  function onArenaTap(e) {
+    if (!G || G.over) return;
+    if (!G.sel) return;
+    const def = UNIT[G.sel];
+    if (def.cost > Math.floor(G.pElixir)) { _toast(`${_icon('bolt', 16)}<span>Мало эликсира — ответь за эликсир</span>`, 1800); return; }
+    const r = arena.getBoundingClientRect();
+    const cx = (e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX) - r.left;
+    const lane = cx < r.width / 2 ? 0 : 1;
+    G.pElixir -= def.cost;
+    deploy(G.sel, lane, 'p');
+    selectCard(null);
+    renderCards();
+    updateHud();
+  }
+
+  /* ---------- эликсир за ответ ---------- */
+  function askForElixir() {
+    if (!G || G.over || G.busyAsk) return;
+    const lvl = clamp(G.level + 1, 1, 4);
+    if (typeof window.WordTask === 'undefined' || !window.WordTask.ask) {
+      // запасной путь: нет примитива — просто выдаём эликсир
+      gainElixir(true); return;
+    }
+    G.busyAsk = true;
+    try {
+      window.WordTask.ask({
+        lang: mainLang(), type: 'mix', difficulty: lvl,
+        title: 'Ответь — получи эликсир', reward: `${ELIX_OK} эликсира за верный ответ`,
+        onDone: (ok) => { G.busyAsk = false; gainElixir(ok); },
+      });
+    } catch (e) { G.busyAsk = false; gainElixir(true); }
+  }
+  function gainElixir(ok) {
+    if (!G || G.over) return;
+    const add = ok ? ELIX_OK : ELIX_NO;
+    G.pElixir = Math.min(ELIX_MAX, G.pElixir + add);
+    const bar = host && host.querySelector('.cl-elix');
+    if (bar) { const x = bar.getBoundingClientRect(); floatText(50, 0, '+' + add, 'elix', bar); }
+    _snd(ok ? 'coin' : 'tick'); _vib(ok ? 14 : 6);
+    renderCards(); updateHud();
+  }
+
+  /* ---------- эффекты ---------- */
+  function shot(t, u) {
+    const b = document.createElement('div'); b.className = 'cl-shot';
+    b.style.left = t.x + '%'; b.style.top = t.y + '%';
+    const tx = (LANES[u.lane] - t.x), ty = (u.y - t.y);
+    b.style.setProperty('--tx', tx + 'vw'); b.style.setProperty('--ty', ty + 'vh');
+    arena.appendChild(b); setTimeout(() => b.remove(), 280);
+  }
+  function deployFx(lane, y, side) {
+    const d = document.createElement('div'); d.className = 'cl-pop';
+    d.style.left = LANES[lane] + '%'; d.style.top = y + '%';
+    arena.appendChild(d); setTimeout(() => d.remove(), 420);
+  }
+  function spellFx(lane, side) {
+    const d = document.createElement('div'); d.className = 'cl-bolt';
+    d.style.left = LANES[lane] + '%';
+    d.style.top = (side === 'p' ? 17 : 83) + '%';
+    arena.appendChild(d); setTimeout(() => d.remove(), 480);
+  }
+  function floatText(xPct, yPct, text, kind, inBox) {
+    const d = document.createElement('div'); d.className = 'cl-float cl-f-' + (kind || 'good');
+    d.textContent = text;
+    if (inBox) { d.style.left = '50%'; d.style.top = '0'; inBox.appendChild(d); }
+    else { d.style.left = xPct + '%'; d.style.top = yPct + '%'; arena.appendChild(d); }
+    setTimeout(() => d.remove(), 1000);
+  }
+  function banner(text) {
+    if (!arena) return;
+    const d = document.createElement('div'); d.className = 'cl-banner'; d.textContent = text;
+    arena.appendChild(d); setTimeout(() => d.remove(), 1600);
+  }
+
+  /* ---------- HUD ---------- */
+  function updateHud() {
+    if (!host) return;
+    const tEl = host.querySelector('.cl-timer');
+    if (tEl) { const s = Math.max(0, Math.ceil(G.time)); tEl.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); tEl.classList.toggle('low', G.sudden); }
+    const pe = host.querySelector('.cl-elix-fill'); if (pe) pe.style.width = (G.pElixir / ELIX_MAX * 100) + '%';
+    const pn = host.querySelector('.cl-elix-num'); if (pn) pn.textContent = Math.floor(G.pElixir);
+    const ee = host.querySelector('.cl-efill-e'); if (ee) ee.style.width = (G.eElixir / ELIX_MAX * 100) + '%';
+  }
+  function selectCard(id) {
+    G.sel = (G.sel === id) ? null : id;
+    host.querySelectorAll('.cl-card').forEach(c => c.classList.toggle('on', c.dataset.id === G.sel));
+    const hint = host.querySelector('.cl-hint');
+    if (hint) hint.classList.toggle('show', !!G.sel);
+  }
+  function renderCards() {
+    if (!host) return;
+    host.querySelectorAll('.cl-card').forEach(c => {
+      const id = c.dataset.id, cost = UNIT[id].cost;
+      const can = cost <= Math.floor(G.pElixir);
+      c.classList.toggle('dim', !can);
+      if (!can && G.sel === id) selectCard(null);
+    });
+  }
+
+  /* ---------- цикл ---------- */
+  function loop(now) {
+    if (!G || G.over || G.run !== RUN) return;
+    if (!G.last) G.last = now;
+    const dt = Math.min((now - G.last) / 1000, 0.05);
+    G.last = now;
+    step(dt);
+    if (G && !G.over && G.run === RUN) G.raf = requestAnimationFrame(loop);
+  }
+
+  /* ---------- итоги ---------- */
+  function timeUp() {
+    const ek = king('e'), pk = king('p');
+    const diff = G.downs.e - G.downs.p;             // врагу снесли больше — хорошо
+    let win;
+    if (diff > 0) win = true;
+    else if (diff < 0) win = false;
+    else win = (ek.maxHp - ek.hp) > (pk.maxHp - pk.hp); // по урону королю
+    endGame(win ? 'win' : 'lose', true);
+  }
+  function stars(byTime) {
+    const ek = king('e'), pk = king('p');
+    let st = 2;
+    if (!ek.dead && byTime) st = 2;                         // победа по времени — скромно
+    if (G.downs.e >= 3) st++;                               // снесли все вражеские башни
+    if (pk.hp / pk.maxHp > 0.6) st++;                       // своя база почти цела
+    if (!byTime && G.time > MATCH * 0.45) st++;             // быстрый разгром короля
+    return clamp(st, 1, 5);
+  }
+  function endGame(result, byTime) {
+    if (!G || G.over) return;
+    G.over = true; G.result = result;
+    if (G.raf) cancelAnimationFrame(G.raf);
+    const st = result === 'win' ? stars(!!byTime) : 0;
+    let coins = 0;
+    if (result === 'win') {
+      coins = 24 * (G.level + 1) + st * 10;
+      _addCoins(coins);
+      // лучший результат
+      const S = S_();
+      if (S) {
+        if (!S.ext || typeof S.ext !== 'object') S.ext = {};
+        const c = S.ext.clash && typeof S.ext.clash === 'object' ? S.ext.clash : (S.ext.clash = { best: {}, wins: 0 });
+        if (!c.best || typeof c.best !== 'object') c.best = {};
+        c.best[G.level] = Math.max(c.best[G.level] || 0, st);
+        c.wins = (c.wins || 0) + 1;
+        c.lastLevel = G.level;
+        _mark('p');
+      }
+      _snd('win'); _vib([30, 40, 30, 40, 60]);
+    } else { _snd('lose'); _vib([60, 40, 60]); }
+    showResult(result, st, coins);
+  }
+
+  /* ---------- экраны ---------- */
+  function starRow(n, max) {
+    let out = '';
+    for (let i = 0; i < (max || 5); i++) out += `<span class="cl-star${i < n ? ' on' : ''}">${_icon('star', 26)}</span>`;
+    return out;
+  }
+  function showResult(result, st, coins) {
+    const win = result === 'win';
+    const best = (() => { const S = S_(); return (S && S.ext && S.ext.clash && S.ext.clash.best && S.ext.clash.best[G.level]) || 0; })();
+    const screen = document.createElement('div');
+    screen.className = 'cl-screen';
+    screen.innerHTML = `
+      <div class="cl-panel ${win ? 'win' : 'lose'}">
+        <div class="cl-res-ic">${_icon(win ? 'castle' : 'shield', 44)}</div>
+        <h2 class="cl-res-t">${win ? 'Победа!' : 'Поражение'}</h2>
+        <div class="cl-stars">${starRow(st)}</div>
+        ${win ? `<div class="cl-reward">${_COIN()}<b>+${coins}</b></div>` : `<p class="cl-res-sub">Накопи больше эликсира — отвечай быстрее и выставляй отряды.</p>`}
+        <div class="cl-res-meta">Уровень: ${esc(LV_NAME[G.level])} · Лучшее: ${starRow(best, 5).replace(/cl-star/g, 'cl-star sm')}</div>
+        <div class="cl-res-btns">
+          <button class="cl-btn primary" data-cl="retry">${_icon('swap', 18)}Ещё раз</button>
+          <button class="cl-btn" data-cl="menu">${_icon('list', 18)}Выбор уровня</button>
+        </div>
+      </div>`;
+    host.appendChild(screen);
+    requestAnimationFrame(() => screen.classList.add('in'));
+    screen.addEventListener('click', e => {
+      const b = e.target.closest('[data-cl]'); if (!b) return;
+      if (b.dataset.cl === 'retry') { const lv = G.level; screen.remove(); startMatch(lv); }
+      else { screen.remove(); showMenu(); }
+    });
+  }
+
+  function showMenu() {
+    teardownArena();
+    const S = S_();
+    const best = (S && S.ext && S.ext.clash && S.ext.clash.best) || {};
+    const wins = (S && S.ext && S.ext.clash && S.ext.clash.wins) || 0;
+    const menu = document.createElement('div');
+    menu.className = 'cl-screen cl-menu';
+    menu.innerHTML = `
+      <div class="cl-panel menu">
+        <div class="cl-logo">${_icon('castle', 40)}</div>
+        <h2 class="cl-res-t">Клэш слов</h2>
+        <p class="cl-res-sub">Отвечай на слова — копи эликсир — сноси башни противника. Побед: ${wins}</p>
+        <div class="cl-levels">
+          ${LV_NAME.map((n, i) => `<button class="cl-lv" data-lv="${i}"><span class="cl-lv-n">${esc(n)}</span><span class="cl-lv-s">${starRow(best[i] || 0, 5).replace(/cl-star/g, 'cl-star sm')}</span></button>`).join('')}
+        </div>
+        <button class="cl-btn ghost" data-cl="close">${_icon('x', 18)}Закрыть</button>
+      </div>`;
+    host.appendChild(menu);
+    requestAnimationFrame(() => menu.classList.add('in'));
+    menu.addEventListener('click', e => {
+      const lv = e.target.closest('[data-lv]');
+      if (lv) { menu.remove(); startMatch(+lv.dataset.lv); return; }
+      if (e.target.closest('[data-cl="close"]')) closeAll();
+    });
+  }
+
+  /* ---------- сборка боевого экрана ---------- */
+  function buildBattle() {
+    const wrap = document.createElement('div');
+    wrap.className = 'cl-battle';
+    wrap.innerHTML = `
+      <div class="cl-top">
+        <button class="cl-x" data-cl="quit" aria-label="Выйти">${_icon('x', 20)}</button>
+        <div class="cl-ebar"><span class="cl-ebar-ic">${_icon('bolt', 14)}</span><div class="cl-ebar-track"><i class="cl-efill-e"></i></div></div>
+        <div class="cl-timer">2:30</div>
+      </div>
+      <div class="cl-arena"></div>
+      <div class="cl-dock">
+        <div class="cl-hint">${_icon('target', 14)}<span>Выбери линию (нажми на поле)</span></div>
+        <div class="cl-elix">
+          <span class="cl-elix-ic">${_icon('bolt', 16)}</span>
+          <div class="cl-elix-track"><i class="cl-elix-fill"></i></div>
+          <span class="cl-elix-num">6</span>
+          <button class="cl-ask" data-cl="ask">${_icon('bolt', 18)}Ответить</button>
+        </div>
+        <div class="cl-cards"></div>
+      </div>`;
+    host.appendChild(wrap);
+    arena = wrap.querySelector('.cl-arena');
+
+    // карты
+    const cardsBox = wrap.querySelector('.cl-cards');
+    cardsBox.innerHTML = CARDS.map(id => {
+      const d = UNIT[id];
+      return `<button class="cl-card" data-id="${id}">
+        <span class="cl-card-art" style="--c:${d.col}">${_icon(d.ic, 22)}</span>
+        <span class="cl-card-name">${esc(d.name)}</span>
+        <span class="cl-card-cost">${_icon('bolt', 12)}${d.cost}</span>
+      </button>`;
+    }).join('');
+
+    // башни + разметка поля
+    arena.innerHTML = `<div class="cl-mid"></div><div class="cl-lane-sep"></div>`;
+    for (const t of G.towers) {
+      const el = document.createElement('div');
+      el.className = `ct ct-${t.side} ct-${t.kind}`;
+      el.style.left = t.x + '%'; el.style.top = t.y + '%';
+      el.innerHTML = `<div class="ct-body">${_icon(t.kind === 'king' ? 'castle' : 'flag', t.kind === 'king' ? 26 : 20)}</div><div class="ct-hp"><i></i></div>`;
+      arena.appendChild(el);
+      t.el = el; t.hpEl = el.querySelector('.ct-hp i');
+    }
+
+    // события
+    wrap.addEventListener('click', e => {
+      const b = e.target.closest('[data-cl]');
+      if (b) {
+        if (b.dataset.cl === 'ask') { askForElixir(); return; }
+        if (b.dataset.cl === 'quit') { confirmQuit(); return; }
+      }
+      const card = e.target.closest('.cl-card');
+      if (card) { if (!card.classList.contains('dim')) { selectCard(card.dataset.id); _snd('flip'); } return; }
+    });
+    arena.addEventListener('click', onArenaTap);
+
+    renderCards(); updateHud();
+    window.addEventListener('resize', reflow);
+  }
+  function reflow() { if (G && !G.over) for (const u of G.units) if (!u.dead) posUnit(u); }
+  function teardownArena() {
+    window.removeEventListener('resize', reflow);
+    const b = host && host.querySelector('.cl-battle');
+    if (b) b.remove();
+    arena = null;
+  }
+  function confirmQuit() {
+    if (!G || G.over) { showMenu(); return; }
+    const sc = document.createElement('div'); sc.className = 'cl-screen in';
+    sc.innerHTML = `<div class="cl-panel"><h2 class="cl-res-t">Выйти из боя?</h2><p class="cl-res-sub">Матч не будет засчитан.</p><div class="cl-res-btns"><button class="cl-btn primary" data-q="stay">Остаться</button><button class="cl-btn" data-q="leave">Выйти</button></div></div>`;
+    host.appendChild(sc);
+    sc.addEventListener('click', e => {
+      const b = e.target.closest('[data-q]'); if (!b) return;
+      if (b.dataset.q === 'stay') sc.remove();
+      else { if (G.raf) cancelAnimationFrame(G.raf); G.over = true; sc.remove(); showMenu(); }
+    });
+  }
+
+  function startMatch(level) {
+    teardownArena();
+    newGame(level);
+    buildBattle();
+    // дождаться раскладки поля перед первым кадром
+    requestAnimationFrame(() => { G.last = 0; G.raf = requestAnimationFrame(loop); });
+  }
+
+  /* ---------- жизненный цикл оверлея ---------- */
+  function ensureHost() {
+    if (host) return host;
+    host = document.createElement('div');
+    host.id = 'clashgame';
+    (document.getElementById('app') || document.body).appendChild(host);
+    return host;
+  }
+  function closeAll() {
+    if (G && G.raf) cancelAnimationFrame(G.raf);
+    G = null; RUN++;
+    if (host) { host.innerHTML = ''; host.className = ''; }
+    arena = null;
+    window.removeEventListener('resize', reflow);
+  }
+
+  function open() {
+    ensureHost();
+    closeAll();           // полный сброс — работает при повторном открытии
+    ensureHost();
+    host.className = 'cl-on';
+    showMenu();
+  }
+
+  /* ---------- стили ---------- */
+  addStyle(`
+#clashgame{position:fixed;inset:0;z-index:95;display:none}
+#clashgame.cl-on{display:block}
+#clashgame *{box-sizing:border-box}
+.cl-battle{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg,#000);color:var(--fg,#fff);font-family:var(--display,system-ui);padding-top:env(safe-area-inset-top,0px)}
+.cl-top{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px}
+.cl-x{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(127,127,127,.18);color:var(--fg,#fff);border:0}
+.cl-ebar{flex:1;display:flex;align-items:center;gap:6px;color:var(--red-ink,#f66)}
+.cl-ebar-track{flex:1;height:7px;border-radius:5px;background:rgba(127,127,127,.22);overflow:hidden}
+.cl-efill-e{display:block;height:100%;width:60%;background:var(--red-ink,#f66);transition:width .25s linear}
+.cl-timer{flex:none;font:800 18px var(--display);min-width:52px;text-align:right}
+.cl-timer.low{color:var(--red-ink,#f66);animation:cl-pulse 1s infinite}
+@keyframes cl-pulse{50%{opacity:.5}}
+
+.cl-arena{position:relative;flex:1;overflow:hidden;background:
+  radial-gradient(120% 60% at 50% 0%, rgba(255,69,58,.14), transparent 60%),
+  radial-gradient(120% 60% at 50% 100%, rgba(10,132,255,.16), transparent 60%),
+  linear-gradient(180deg, #243b2e, #1c2e3a);
+  touch-action:manipulation}
+.cl-mid{position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.14)}
+.cl-lane-sep{position:absolute;left:50%;top:6%;bottom:6%;width:2px;transform:translateX(-50%);background:rgba(255,255,255,.08)}
+
+.ct{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:2}
+.ct-body{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 0 0 2px rgba(255,255,255,.25)}
+.ct-king .ct-body{width:58px;height:58px;border-radius:15px}
+.ct-e .ct-body{background:linear-gradient(160deg,#ff6b60,#c4241a)}
+.ct-p .ct-body{background:linear-gradient(160deg,#4da3ff,#0062cc)}
+.ct-hp{width:44px;height:5px;border-radius:4px;background:rgba(0,0,0,.4);overflow:hidden}
+.ct-king .ct-hp{width:56px}
+.ct-hp i{display:block;height:100%;width:100%;transform-origin:left;background:#30D158;transition:transform .15s linear}
+.ct-e .ct-hp i{background:#FFD60A}
+.ct.hit .ct-body{animation:cl-hit .18s}
+.ct.ct-dead{opacity:.28;filter:grayscale(1)}
+@keyframes cl-hit{50%{transform:scale(1.12);filter:brightness(1.5)}}
+
+.cu{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;z-index:3}
+.cu-body{position:absolute;transform:translate(-50%,-50%)}
+.cu-core{width:var(--sz);height:var(--sz);border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.35)}
+.cu-p .cu-core{outline:2px solid rgba(10,132,255,.5);outline-offset:1px}
+.cu-e .cu-core{outline:2px solid rgba(255,69,58,.5);outline-offset:1px}
+.cu-core.hit{animation:cl-uhit .2s}
+.cu-core.atk{animation:cl-atk .18s}
+@keyframes cl-uhit{50%{filter:brightness(1.8);transform:scale(.88)}}
+@keyframes cl-atk{50%{transform:scale(1.18)}}
+.cu-hp{position:absolute;transform:translate(-50%,calc(-50% - var(--sz)/2 - 7px));width:calc(var(--sz) + 4px);height:4px;border-radius:3px;background:rgba(0,0,0,.5);overflow:hidden}
+.cu-hp i{display:block;height:100%;width:100%;transform-origin:left;background:#30D158}
+.cu-e .cu-hp i{background:#FF9F0A}
+.cu-die{opacity:0;transition:opacity .26s ease}
+.cu-die .cu-core{transition:transform .26s ease;transform:scale(.3)}
+
+.cl-shot{position:absolute;width:7px;height:7px;border-radius:50%;background:#FFD60A;box-shadow:0 0 8px #FFD60A;transform:translate(-50%,-50%);animation:cl-shot .26s linear forwards;z-index:4}
+@keyframes cl-shot{to{transform:translate(-50%,-50%) translate(var(--tx),var(--ty));opacity:.2}}
+.cl-pop{position:absolute;width:40px;height:40px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.8);animation:cl-pop .42s ease-out forwards;z-index:4}
+@keyframes cl-pop{from{opacity:.9;width:10px;height:10px}to{opacity:0;width:66px;height:66px}}
+.cl-bolt{position:absolute;width:56px;height:46%;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(255,214,10,.9),rgba(255,214,10,0) 70%);animation:cl-bolt .48s ease-out forwards;z-index:5}
+@keyframes cl-bolt{from{opacity:1;filter:brightness(2)}to{opacity:0}}
+.cl-float{position:absolute;transform:translate(-50%,-50%);font:800 15px var(--display);pointer-events:none;animation:cl-float 1s ease-out forwards;z-index:6;white-space:nowrap}
+.cl-f-good{color:#30D158}.cl-f-bad{color:#FF453A}.cl-f-elix{color:#FFD60A;font-size:18px}
+@keyframes cl-float{from{opacity:0;transform:translate(-50%,-50%) translateY(6px)}20%{opacity:1}to{opacity:0;transform:translate(-50%,-50%) translateY(-28px)}}
+.cl-banner{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:900 26px var(--display);color:#FFD60A;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none;animation:cl-banner 1.6s ease-out forwards;z-index:7}
+@keyframes cl-banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}to{opacity:0}}
+
+.cl-dock{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface,#1c1c1e);border-top:1px solid var(--sep,rgba(255,255,255,.1))}
+.cl-hint{display:none;align-items:center;gap:6px;justify-content:center;font-size:12.5px;color:var(--accent,#0A84FF);margin-bottom:6px;font-weight:700}
+.cl-hint.show{display:flex;animation:cl-pulse 1.2s infinite}
+.cl-elix{position:relative;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.cl-elix-ic{color:#FFD60A;flex:none}
+.cl-elix-track{flex:1;height:14px;border-radius:8px;background:rgba(127,127,127,.22);overflow:hidden;position:relative}
+.cl-elix-fill{display:block;height:100%;width:60%;background:linear-gradient(90deg,#FFB648,#FFD60A);transition:width .2s linear}
+.cl-elix-num{flex:none;font:800 16px var(--display);color:#FFD60A;min-width:20px;text-align:center}
+.cl-ask{flex:none;display:flex;align-items:center;gap:5px;height:38px;padding:0 14px;border-radius:12px;background:var(--accent,#0A84FF);color:#fff;font:700 14px var(--display);border:0}
+.cl-ask:active{transform:scale(.96)}
+.cl-cards{display:flex;gap:8px}
+.cl-card{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 6px;border-radius:14px;background:var(--surface-2,#2c2c2e);color:var(--fg,#fff);border:2px solid transparent;transition:transform .12s,border-color .15s,opacity .15s}
+.cl-card:active{transform:scale(.95)}
+.cl-card.on{border-color:var(--accent,#0A84FF);box-shadow:0 0 0 3px var(--accent-soft,rgba(10,132,255,.25))}
+.cl-card.dim{opacity:.42}
+.cl-card-art{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;color:#fff;background:var(--c,#555)}
+.cl-card-name{font-size:11px;font-weight:700;line-height:1}
+.cl-card-cost{display:flex;align-items:center;gap:2px;font:800 12px var(--display);color:#FFD60A}
+
+.cl-screen{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transition:opacity .25s}
+.cl-screen.in{opacity:1}
+.cl-panel{width:min(400px,100%);background:var(--surface,#1c1c1e);color:var(--fg,#fff);border-radius:24px;padding:26px 22px;text-align:center;box-shadow:var(--float-shadow,0 14px 44px rgba(0,0,0,.5));transform:scale(.9);transition:transform .28s var(--spring,cubic-bezier(.34,1.56,.64,1))}
+.cl-screen.in .cl-panel{transform:scale(1)}
+.cl-panel.win .cl-res-ic{color:#FFD60A}.cl-panel.lose .cl-res-ic{color:var(--fg-2,#888)}
+.cl-res-ic,.cl-logo{margin-bottom:6px;color:var(--accent,#0A84FF)}
+.cl-res-t{font:900 26px var(--display);margin:0 0 10px}
+.cl-res-sub{font-size:14px;color:var(--fg-2,#aaa);margin:0 0 16px;line-height:1.4}
+.cl-stars{display:flex;justify-content:center;gap:4px;margin-bottom:14px}
+.cl-star{color:rgba(127,127,127,.35);transform:scale(.9)}
+.cl-star.on{color:#FFD60A;animation:cl-starpop .4s var(--spring,cubic-bezier(.34,1.56,.64,1)) both}
+.cl-star.sm{transform:scale(.52)}
+@keyframes cl-starpop{from{transform:scale(0) rotate(-40deg)}to{transform:scale(.9) rotate(0)}}
+.cl-reward{display:flex;align-items:center;justify-content:center;gap:6px;font:900 24px var(--display);color:var(--gold-ink,#FFD66B);margin-bottom:12px}
+.cl-res-meta{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--fg-2,#aaa);margin-bottom:16px}
+.cl-res-btns{display:flex;gap:10px}
+.cl-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:50px;border-radius:15px;background:var(--surface-2,#2c2c2e);color:var(--fg,#fff);font:700 15px var(--display);border:0}
+.cl-btn:active{transform:scale(.97)}
+.cl-btn.primary{background:var(--accent,#0A84FF);color:#fff}
+.cl-btn.ghost{background:transparent;color:var(--fg-2,#aaa);min-height:44px;margin-top:10px}
+.cl-levels{display:grid;gap:9px;margin:4px 0 14px}
+.cl-lv{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:0 16px;border-radius:15px;background:var(--surface-2,#2c2c2e);color:var(--fg,#fff);border:0}
+.cl-lv:active{transform:scale(.98)}
+.cl-lv-n{font:700 16px var(--display)}
+.cl-lv-s{display:flex;gap:1px}
+`);
+
+  window.ClashGame = { open };
+})();
+
+;
 /* ===== feat/coach.js ===== */
 /* =====================================================================
    Lexify — тренер: у каждого персонажа свой характер речи
@@ -55484,6 +56335,8 @@ button.lv-w:active { background: var(--fill); }
     gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/><circle cx="12" cy="17" r="1.2"/>',
     cards: '<rect x="3.5" y="6" width="10.5" height="14.5" rx="2" transform="rotate(-10 8.7 13.2)"/><rect x="10" y="3.5" width="10.5" height="14.5" rx="2"/>',
     chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+    castle: '<path d="M4 20V9l3 2V7l3 2V5l2-1.5L14 5v4l3-2v4l3-2v11Z"/><path d="M10 20v-4h4v4"/>',
+    sword: '<path d="M14.5 3.5 20.5 9.5 11 19H5v-6ZM14.5 3.5 17 1l6 6-2.5 2.5M6 14l4 4"/>',
   };
   const BK = s => `<svg class="pm-bk" width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z" fill="#5E5CE6"/><path d="M12 4.2 18.8 8.1v7.8L12 19.8 5.2 15.9V8.1Z" fill="#8E8CFF"/><path d="M14.6 7.6H9.6v8.8h3.2a2.4 2.4 0 0 0 0-4.8H9.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -55808,12 +56661,22 @@ button.lv-w:active { background: var(--fill); }
     const b = (act, ic, name, sub) => `<button class="pro-hub-b" data-act="${act}">${svgI(PI[ic], 24)}<b>${name}</b><small${act === 'mine' ? ' data-pro-bk="3"' : ''}>${sub}</small></button>`;
     const casino = typeof ACT.casino === 'function';
     const left = BJ_DAY - bjState().n;
+    const stratOn = typeof window.Strategy === 'object' && window.Strategy && typeof window.Strategy.open === 'function';
+    const clashOn = typeof window.ClashGame === 'object' && window.ClashGame && typeof window.ClashGame.open === 'function';
     return `<section class="pro-hub"><div class="pro-hub-h"><span class="pro-badge">PRO</span><b>Взрослые игрушки</b><span class="s">${S.ext.mine && mineState().rigs.length ? 'ферма работает' : ''}</span></div><div class="pro-hub-g">
+${stratOn ? b('strat-open', 'castle', 'Стратегия', 'покори мир') : ''}
+${clashOn ? b('clash-open', 'sword', 'Clash', 'эликсир за слова') : ''}
 ${typeof ACT.garage === 'function' ? b('garage', 'car', 'Гараж', 'машины') : ''}
 ${typeof ACT.auction === 'function' ? b('auction', 'box', 'Аукцион', 'лоты') : ''}
 ${casino ? b('casino', 'cards', 'Казино', '10 игр') : b('bj', 'cards', '«21»', left > 0 ? 'ещё ' + left : 'закрыто')}
 ${b('mine', 'chip', 'Ферма', liveBal().toFixed(3) + ' БК')}
 </div></section>`;
+  });
+
+  /* игры на словах (модули clash.js / strategy.js) */
+  Object.assign(ACT, {
+    'strat-open': () => { try { Snd.play('tap'); } catch (e) { /* тихо */ } if (window.Strategy && window.Strategy.open) window.Strategy.open(); },
+    'clash-open': () => { try { Snd.play('tap'); } catch (e) { /* тихо */ } if (window.ClashGame && window.ClashGame.open) window.ClashGame.open(); },
   });
 
   /* =================== «21» =================== */
@@ -56166,6 +57029,988 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (Date.now() - lastAcc > 30000) { lastAcc = Date.now(); accrue(); mark('p', false); }
   }, 150);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && isPro() && S.ext.mine) { accrue(); mark('p', false); } });
+})();
+
+;
+/* ===== feat/strategy.js ===== */
+/* =====================================================================
+   Lexify — Стратегия «Властелины слов».
+   Пошаговая RTS-лайт в духе Reign of Nether: расы, базы, экономика,
+   армия, захват регионов, дипломатия и боты. Весь доход и дипломатия
+   завязаны на словесные вызовы (WordTask) — отвечаешь верно → ресурсы
+   и союзы. Самодостаточный оверлей: window.Strategy.open().
+   Данные/баланс — src/packs/strat_data.js (window.STRAT_DATA).
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ */
+  /*  Мосты к глобальным функциям приложения (мягко деградируют)         */
+  /* ------------------------------------------------------------------ */
+  const D = window.STRAT_DATA || {};
+  const ic = (n, s) => (typeof icon === 'function' ? icon(n, s) : '');
+  const COINIC = (typeof COIN !== 'undefined' && COIN) ? COIN : (typeof icon === 'function' ? icon('star', 16) : '●');
+  const addCSSf = css => { try { if (typeof window.addCSS === 'function') window.addCSS(css); else { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); } } catch (e) { /* */ } };
+  const addCoinsF = n => { try { if (typeof addCoins === 'function') addCoins(n); } catch (e) { /* */ } };
+  const toastF = (h, ms) => { try { if (typeof toast === 'function') toast(h, ms); } catch (e) { /* */ } };
+  const vibF = p => { try { if (typeof vib === 'function') vib(p); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* */ } };
+  const sndF = n => { try { if (typeof Snd !== 'undefined' && Snd && Snd.play) Snd.play(n); } catch (e) { /* */ } };
+  const markF = p => { try { if (typeof mark === 'function') mark(p || 'p'); } catch (e) { /* */ } };
+  const getS = () => (typeof S !== 'undefined' && S) ? S : null;
+  const mainLang = () => { const s = getS(); return (s && s.mainLang) || 'en'; };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /* словесный вызов: при отсутствии примитива не блокируем игру (успех) */
+  function wtask(opts) {
+    try { if (window.WordTask && WordTask.ask) { WordTask.ask(opts); return; } } catch (e) { /* */ }
+    if (opts && opts.onDone) setTimeout(() => opts.onDone(true, null), 10);
+  }
+
+  /* сохранение рекордов */
+  function store() {
+    const s = getS();
+    if (!s) return { best: {}, games: 0, wins: 0 };
+    s.ext = s.ext || {}; s.ext.strat = s.ext.strat || {};
+    const st = s.ext.strat; st.best = st.best || {}; st.games = st.games || 0; st.wins = st.wins || 0;
+    return st;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Иконки построек (мелкие inline-SVG, без эмодзи)                     */
+  /* ------------------------------------------------------------------ */
+  const BPATH = {
+    farm: '<path d="M4 21c0-5 3-8 8-8M20 21c0-5-3-8-8-8M12 13V5M12 5c-2 0-3-1-3-3 2 0 3 1 3 3M12 5c2 0 3-1 3-3-2 0-3 1-3 3"/>',
+    mine: '<path d="M3 11 9 5m0 0 4 4m-4-4 2.5-2.5a3 3 0 0 1 4 4L13 9m-2 2 7 7-2 2-7-7"/>',
+    barracks: '<path d="M4 20V9l3 2V7l3 2V5l2-1.5L14 5v4l3-2v4l3-2v11Z"/><path d="M10 20v-4h4v4"/>',
+    tower: '<path d="M6 21V8l3-2V3h2v3h2V3h2v3l3 2v13M6 21h12"/>',
+    house: '<path d="M4 11 12 4l8 7M6 10v10h12V10"/>',
+  };
+  const bIcon = (id, s) => `<svg width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BPATH[id] || ''}</svg>`;
+
+  /* герб расы: щит с полосами */
+  function crest(race, s) {
+    const f = (race && race.flag) || ['#ccc', '#999', '#ccc'];
+    const w = s || 40, h = Math.round(w * 1.15);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 40 46" aria-hidden="true">`
+      + `<defs><clipPath id="cr${race ? race.id : 'x'}"><path d="M4 4h32v22c0 10-9 15-16 18-7-3-16-8-16-18Z"/></clipPath></defs>`
+      + `<g clip-path="url(#cr${race ? race.id : 'x'})">`
+      + `<rect x="0" y="0" width="40" height="16" fill="${f[0]}"/><rect x="0" y="15" width="40" height="16" fill="${f[1]}"/><rect x="0" y="30" width="40" height="16" fill="${f[2]}"/></g>`
+      + `<path d="M4 4h32v22c0 10-9 15-16 18-7-3-16-8-16-18Z" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2"/></svg>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Генерация карты                                                     */
+  /* ------------------------------------------------------------------ */
+  function genPoints(n) {
+    const cols = Math.max(2, Math.round(Math.sqrt(n * 1.25)));
+    const rows = Math.ceil(n / cols);
+    const cells = [];
+    const m = 13, span = 100 - m * 2;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ r, c });
+    shuffle(cells);
+    const pts = [];
+    for (let i = 0; i < n && i < cells.length; i++) {
+      const { r, c } = cells[i];
+      const x = m + (c + 0.5 + (Math.random() - 0.5) * 0.7) * (span / cols);
+      const y = m + (r + 0.5 + (Math.random() - 0.5) * 0.7) * (span / rows);
+      pts.push({ x: clamp(x, m, 100 - m), y: clamp(y, m, 100 - m) });
+    }
+    return pts;
+  }
+
+  function connect(pts) {
+    const n = pts.length;
+    const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
+    const edges = [];
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) edges.push([i, j, dist(i, j)]);
+    edges.sort((a, b) => a[2] - b[2]);
+    const adj = Array.from({ length: n }, () => new Set());
+    const deg = Array(n).fill(0);
+    const parent = Array.from({ length: n }, (_, i) => i);
+    const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) { parent[a] = b; return true; } return false; };
+    const near = edges.length ? edges[Math.min(edges.length - 1, Math.floor(edges.length * 0.26))][2] : 0;
+    for (const [i, j, d] of edges) {
+      if (adj[i].has(j)) continue;
+      const merged = uni(i, j);
+      if (merged || (deg[i] < 3 && deg[j] < 3 && d <= near)) { adj[i].add(j); adj[j].add(i); deg[i]++; deg[j]++; }
+    }
+    for (let i = 0; i < n; i++) {
+      if (deg[i] >= 2) continue;
+      for (const [a, b] of edges) {
+        if (a !== i && b !== i) continue;
+        const o = a === i ? b : a;
+        if (!adj[i].has(o)) { adj[i].add(o); adj[o].add(i); deg[i]++; deg[o]++; if (deg[i] >= 2) break; }
+      }
+    }
+    return adj.map(s => [...s]);
+  }
+
+  function farthest(pts, k, avoid) {
+    const ok = pts.map((_, i) => i).filter(i => !avoid || !avoid.has(i));
+    if (!ok.length) return [];
+    const cx = ok.reduce((s, i) => s + pts[i].x, 0) / ok.length;
+    const cy = ok.reduce((s, i) => s + pts[i].y, 0) / ok.length;
+    const dd = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
+    const chosen = [ok.reduce((bi, i) => (Math.hypot(pts[i].x - cx, pts[i].y - cy) > Math.hypot(pts[bi].x - cx, pts[bi].y - cy) ? i : bi), ok[0])];
+    while (chosen.length < k) {
+      let best = -1, bd = -1;
+      for (const i of ok) { if (chosen.includes(i)) continue; const md = Math.min.apply(null, chosen.map(c => dd(i, c))); if (md > bd) { bd = md; best = i; } }
+      if (best < 0) break; chosen.push(best);
+    }
+    return chosen;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Состояние игры                                                      */
+  /* ------------------------------------------------------------------ */
+  let root = null;   // корневой DOM-оверлей
+  let G = null;      // текущая партия
+  let runToken = 0;  // защита отложенных колбэков от повторного open()
+
+  const RACES = D.RACES || [];
+  const UNITS = D.UNITS || [];
+  const BUILDINGS = D.BUILDINGS || [];
+  const bldById = id => BUILDINGS.find(b => b.id === id);
+  const BASE_YIELD = D.BASE_YIELD || { base: { gold: 8, food: 8, pop: 6 }, plain: { gold: 3, food: 3, pop: 0 } };
+  const ALLY = D.ALLY_THRESH != null ? D.ALLY_THRESH : 60;
+
+  const relKey = (i, j) => i < j ? i + '_' + j : j + '_' + i;
+  const rel = (i, j) => i === j ? 100 : (G.rel[relKey(i, j)] || 0);
+  const setRel = (i, j, v) => { if (i !== j) G.rel[relKey(i, j)] = clamp(Math.round(v), -100, 100); };
+  const addRel = (i, j, d) => setRel(i, j, rel(i, j) + d);
+  const allied = (i, j) => i === j ? true : rel(i, j) >= ALLY;
+  const facOf = id => G.factions[id];
+  const ownedRegions = fid => G.regions.filter(r => r.owner === fid);
+  const aliveEnemies = () => G.factions.filter(f => f.id !== 0 && f.alive).length;
+
+  function newGame(cfg) {
+    const size = D.SIZES[cfg.size] || D.SIZES.medium;
+    const diff = D.DIFFS[cfg.diff] || D.DIFFS.medium;
+    const nOpp = clamp(cfg.nOpp || 1, 1, size.maxOpp);
+    const nFac = nOpp + 1;
+
+    const pts = genPoints(size.regions);
+    const adj = connect(pts);
+    const bases = farthest(pts, nFac);
+    const avoid = new Set(bases);
+    const golds = farthest(pts, size.golds, avoid);
+
+    const regions = pts.map((p, i) => ({
+      id: i, x: p.x, y: p.y, gold: golds.includes(i), owner: -1, base: false,
+      bld: {}, army: { inf: 0, rng: 0, cav: 0 }, harvested: false,
+    }));
+
+    // расы: игрок — выбранная; боты — разные
+    const playerRace = RACES.find(r => r.id === cfg.raceId) || RACES[0];
+    const otherRaces = shuffle(RACES.filter(r => r.id !== playerRace.id).slice());
+    const palette = (D.FACTION_COLORS || ['#C0352B', '#3E7CB1', '#2EA06B', '#8A6A3B']).filter(c => c !== playerRace.color);
+    shuffle(palette);
+
+    const factions = [];
+    for (let f = 0; f < nFac; f++) {
+      const isP = f === 0;
+      const race = isP ? playerRace : (otherRaces[(f - 1) % otherRaces.length] || RACES[0]);
+      factions.push({
+        id: f, isPlayer: isP, race, name: isP ? 'Ты' : (botName(f) + ' · ' + race.name),
+        color: isP ? playerRace.color : (palette[(f - 1) % palette.length] || '#888'),
+        gold: 90, food: 70, alive: true, builds: 0,
+      });
+      const br = regions[bases[f]];
+      br.owner = f; br.base = true; br.army = { inf: 3, rng: 0, cav: 0 };
+      if (br.gold) br.bld.mine = 1; // базовая жила сразу разработана
+    }
+
+    // нейтральные «варвары» — лёгкий гарнизон, чтобы расширение требовало войск
+    for (const r of regions) if (r.owner === -1) {
+      const s = 1 + rnd(2); r.army.inf = s;
+      if (r.gold && Math.random() < 0.5) r.army.inf += 1;
+    }
+
+    // отношения
+    const relMap = {};
+    for (let i = 0; i < nFac; i++) for (let j = i + 1; j < nFac; j++) {
+      relMap[relKey(i, j)] = (i === 0 || j === 0) ? 0 : (rnd(40) - 15);
+    }
+
+    G = {
+      cfg, size, diff, nOpp, regions, adj, factions, rel: relMap,
+      turn: 1, phase: 'player', selected: null, moveFrom: null, busy: false,
+      over: null, startTime: Date.now(), epoch: ++runToken,
+    };
+    refreshAlive();
+  }
+
+  const BOTNAMES = ['Орда', 'Легион', 'Клан', 'Держава', 'Союз', 'Империя'];
+  function botName(f) { return BOTNAMES[(f - 1) % BOTNAMES.length]; }
+
+  /* ---------- экономика ---------- */
+  function regionYield(r) {
+    const fac = r.owner >= 0 ? facOf(r.owner) : null;
+    const b = fac ? fac.race.bonus : {};
+    let gold = 0, food = 0;
+    if (r.base) { gold += BASE_YIELD.base.gold; food += BASE_YIELD.base.food; }
+    else { gold += BASE_YIELD.plain.gold; food += BASE_YIELD.plain.food; }
+    const mine = bldById('mine'), farm = bldById('farm');
+    if (r.bld.mine) gold += mine.gold * r.bld.mine;
+    if (r.bld.farm) food += farm.food * r.bld.farm;
+    gold = Math.round(gold * (b.goldMul || 1));
+    food = Math.round(food * (b.foodMul || 1));
+    return { gold, food };
+  }
+
+  function popCap(fid) {
+    let cap = 0;
+    for (const r of ownedRegions(fid)) {
+      if (r.base) cap += BASE_YIELD.base.pop;
+      cap += (r.bld.house || 0) * bldById('house').pop;
+      cap += (r.bld.barracks || 0) * bldById('barracks').pop;
+    }
+    return cap;
+  }
+  function popUsed(fid) {
+    let p = 0;
+    for (const r of ownedRegions(fid)) for (const u of UNITS) p += (r.army[u.id] || 0) * u.pop;
+    return p;
+  }
+  const armyCount = a => (a.inf || 0) + (a.rng || 0) + (a.cav || 0);
+
+  function bldCost(race, b) { const m = (race && race.bonus.buildMul) || 1; return { gold: Math.round((b.cost.gold || 0) * m), food: Math.round((b.cost.food || 0) * m) }; }
+  function unitCost(race, u) { const m = (race && race.bonus.unitMul) || 1; return { gold: Math.round(u.cost.gold * m), food: Math.round(u.cost.food * m) }; }
+  const canPay = (fac, c) => fac.gold >= c.gold && fac.food >= c.food;
+  const pay = (fac, c) => { fac.gold -= c.gold; fac.food -= c.food; };
+
+  /* ---------- бой ---------- */
+  function armyPower(army, fac, attacking) {
+    const b = fac ? fac.race.bonus : {};
+    let p = 0, pierce = 0;
+    for (const u of UNITS) {
+      const c = army[u.id] || 0; if (!c) continue;
+      let mul = 1;
+      if (u.kind === 'inf') mul *= b.infMul || 1;
+      if (u.kind === 'rng') mul *= b.rngMul || 1;
+      if (u.kind === 'cav') mul *= b.cavMul || 1;
+      const v = c * u.str * mul;
+      p += v; pierce += v * (u.pierce || 0);
+    }
+    p *= attacking ? (b.atkMul || 1) : (b.defMul || 1);
+    return { p, pierce };
+  }
+  function towerDef(r) {
+    const tl = r.bld.tower || 0; if (!tl) return 0;
+    const fac = r.owner >= 0 ? facOf(r.owner) : null;
+    const tm = (fac && fac.race.bonus.towerMul) || 1;
+    return tl * bldById('tower').def * tm;
+  }
+  function scaleArmy(a, f) {
+    const o = { inf: Math.round((a.inf || 0) * f), rng: Math.round((a.rng || 0) * f), cav: Math.round((a.cav || 0) * f) };
+    if (armyCount(o) === 0 && armyCount(a) > 0 && f > 0) { // победитель не исчезает полностью
+      const k = (a.cav ? 'cav' : a.inf ? 'inf' : 'rng'); o[k] = 1;
+    }
+    return o;
+  }
+  // возвращает {win, atk, def}
+  function resolveBattle(src, dst, srcFid) {
+    const atkFac = facOf(srcFid);
+    const defFac = dst.owner >= 0 ? facOf(dst.owner) : null;
+    const A = armyPower(src.army, atkFac, true);
+    const Dp = armyPower(dst.army, defFac, false);
+    const defTotal = Dp.p + Math.max(0, towerDef(dst) - A.pierce);
+    const a = A.p * (0.9 + Math.random() * 0.2);
+    const d = defTotal * (0.9 + Math.random() * 0.2);
+    if (defFac && srcFid !== dst.owner) { addRel(srcFid, dst.owner, -28); } // атака портит отношения
+    if (a > d) {
+      const lossFrac = clamp((d / (a + d)) * 0.95, 0, 0.85);
+      const survivors = scaleArmy(src.army, 1 - lossFrac);
+      src.army = { inf: 0, rng: 0, cav: 0 };
+      dst.army = { inf: 0, rng: 0, cav: 0 };
+      capture(dst, srcFid, survivors);
+      return { win: true, atk: Math.round(a), def: Math.round(d) };
+    }
+    const lossFrac = clamp((a / (a + d)) * 0.8, 0, 0.9);
+    dst.army = scaleArmy(dst.army, 1 - lossFrac);
+    src.army = { inf: 0, rng: 0, cav: 0 };
+    return { win: false, atk: Math.round(a), def: Math.round(d) };
+  }
+  function capture(r, fid, army) {
+    r.owner = fid; r.army = army || { inf: 0, rng: 0, cav: 0 }; r.harvested = false;
+    if (r.base) r.base = false; // захваченная база перестаёт быть базой
+    refreshAlive();
+  }
+  function refreshAlive() {
+    for (const f of G.factions) { if (f.id === 0 && !f.isPlayer) continue; f.alive = ownedRegions(f.id).length > 0; }
+  }
+  function moveOrAttack(src, dst, fid) {
+    if (dst.owner === fid) { // своё — объединить
+      for (const u of UNITS) dst.army[u.id] = (dst.army[u.id] || 0) + (src.army[u.id] || 0);
+      src.army = { inf: 0, rng: 0, cav: 0 };
+      return { merge: true };
+    }
+    if (dst.owner === -1 && armyCount(dst.army) === 0) { // пустой нейтрал — просто занять
+      capture(dst, fid, Object.assign({}, src.army)); src.army = { inf: 0, rng: 0, cav: 0 };
+      return { win: true, atk: 0, def: 0, free: true };
+    }
+    return resolveBattle(src, dst, fid);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Ход игрока: действия                                                */
+  /* ------------------------------------------------------------------ */
+  function startPlayerTurn() {
+    for (const r of G.regions) r.harvested = false;
+    G.phase = 'player'; G.moveFrom = null; G.busy = false;
+    render();
+  }
+
+  function doBuild(r, bid) {
+    const b = bldById(bid); if (!b) return;
+    const fac = facOf(0);
+    if (b.req === 'gold' && !r.gold) { toastF('<span>Шахту ставят только на золотой жиле</span>'); return; }
+    const lvl = r.bld[bid] || 0;
+    if (lvl >= b.max) { toastF('<span>Уже максимальный уровень</span>'); return; }
+    const c = bldCost(fac.race, b);
+    if (!canPay(fac, c)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
+    pay(fac, c); r.bld[bid] = lvl + 1; sndF('tap'); vibF(8);
+    toastF(`${bIcon(bid, 16)}<span>${esc(b.name)} ${lvl + 1 > 1 ? '→ ур.' + (lvl + 1) : 'построена'}</span>`);
+    render();
+  }
+
+  function doTrain(r, uid) {
+    const u = UNITS.find(x => x.id === uid); if (!u) return;
+    const fac = facOf(0);
+    if (!(r.bld.barracks)) { toastF('<span>Нужна казарма</span>'); return; }
+    if (popUsed(0) + u.pop > popCap(0)) { toastF('<span>Предел населения — построй усадьбу</span>'); sndF('wrong'); return; }
+    const c = unitCost(fac.race, u);
+    if (!canPay(fac, c)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
+    pay(fac, c); r.army[uid] = (r.army[uid] || 0) + 1; sndF('tap'); vibF(8);
+    render();
+  }
+
+  // добыча ресурсов — словесный вызов
+  function doHarvest(r) {
+    if (r.harvested || G.busy) return;
+    const y = regionYield(r);
+    G.busy = true;
+    wtask({
+      lang: mainLang(), type: 'mix', difficulty: clamp(1 + (G.diff.wt || 1), 1, 4),
+      title: 'Сбор дани · ' + (r.base ? 'столица' : r.gold ? 'рудник' : 'регион'),
+      reward: `+${y.gold} золота · +${y.food} еды`,
+      onDone: ok => {
+        G.busy = false; const fac = facOf(0);
+        if (ok) { fac.gold += y.gold; fac.food += y.food; sndF('right'); toastF(`${COINIC}<span>+${y.gold} золота · +${y.food} еды</span>`); }
+        else { const g = Math.round(y.gold * 0.3), f = Math.round(y.food * 0.3); fac.gold += g; fac.food += f; toastF(`<span>Урожай скуден: +${g}/${f}</span>`); }
+        r.harvested = true; render();
+      },
+    });
+  }
+
+  function doMoveTo(dst) {
+    const src = G.regions[G.moveFrom];
+    if (!dst || !src || armyCount(src.army) === 0) { G.moveFrom = null; render(); return; }
+    if (!G.adj[src.id].includes(dst.id)) { toastF('<span>Только в соседний регион</span>'); return; }
+    const tgtOwner = dst.owner;
+    const res = moveOrAttack(src, dst, 0);
+    G.moveFrom = null; G.selected = dst.id;
+    if (res.merge) { sndF('tap'); }
+    else if (res.win) { sndF('win'); vibF(18); toastF(`${ic('flag', 16)}<span>Регион захвачен!${res.free ? '' : ' ' + res.atk + ' против ' + res.def}</span>`); }
+    else { sndF('wrong'); vibF([20, 30, 20]); toastF(`${ic('shield', 16)}<span>Штурм отбит · ${res.atk} против ${res.def}</span>`); }
+    if (checkEnd()) return;
+    render();
+  }
+
+  // дипломатия: предложить союз — словесный вызов
+  function doDiplomacy(fid) {
+    if (G.busy) return;
+    const f = facOf(fid);
+    if (!f || !f.alive) return;
+    if (allied(0, fid)) { toastF('<span>Союз уже заключён</span>'); return; }
+    G.busy = true;
+    wtask({
+      lang: mainLang(), type: 'mix', difficulty: clamp(1 + (G.diff.wt || 1), 1, 4),
+      title: 'Переговоры · ' + esc(f.name),
+      reward: 'Верно — союз крепнет, ошибка — отношения падают',
+      onDone: ok => {
+        G.busy = false;
+        if (ok) { addRel(0, fid, 34); sndF('right'); toastF(`${ic('check', 16)}<span>Отношения с «${esc(f.name)}» +34</span>`); }
+        else { addRel(0, fid, -22); sndF('wrong'); vibF([15, 25]); toastF(`${ic('x', 16)}<span>Переговоры сорваны · −22</span>`); }
+        renderDiplomacy();
+      },
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Ход ботов                                                           */
+  /* ------------------------------------------------------------------ */
+  function botFrontier(r, fid) { // соседние регионы не свои и не союзные
+    return G.adj[r.id].map(i => G.regions[i]).filter(o => o.owner !== fid && !(o.owner >= 0 && allied(fid, o.owner)));
+  }
+
+  function runBots() {
+    for (const f of G.factions) {
+      if (f.id === 0 || !f.alive) continue;
+      const diff = G.diff, race = f.race, b = race.bonus;
+      // доход
+      let gold = 6, food = 6;
+      for (const r of ownedRegions(f.id)) { const y = regionYield(r); gold += y.gold; food += y.food; }
+      f.gold += Math.round(gold * diff.eco); f.food += Math.round(food * diff.eco);
+
+      let budget = diff.builds;
+      // постройки
+      for (const r of ownedRegions(f.id)) {
+        if (budget <= 0) break;
+        const front = botFrontier(r, f.id).length > 0;
+        let order;
+        if (r.gold && !r.bld.mine) order = ['mine'];
+        else if (front) order = ['tower', 'barracks', 'house'];
+        else order = ['barracks', 'farm', 'house', 'mine'];
+        for (const bid of order) {
+          if (budget <= 0) break;
+          const bd = bldById(bid); if (!bd) continue;
+          if (bd.req === 'gold' && !r.gold) continue;
+          const lvl = r.bld[bid] || 0; if (lvl >= bd.max) continue;
+          const c = bldCost(race, bd);
+          if (canPay(f, c)) { pay(f, c); r.bld[bid] = lvl + 1; budget--; break; }
+        }
+      }
+      // найм
+      const barracks = ownedRegions(f.id).filter(r => r.bld.barracks);
+      let trainBudget = diff.builds;
+      while (trainBudget > 0 && barracks.length && popUsed(f.id) < popCap(f.id)) {
+        const r = barracks[rnd(barracks.length)];
+        // предпочтения по расе
+        let uid = 'inf';
+        if (b.cavMul && f.gold > 70 && Math.random() < 0.5) uid = 'cav';
+        else if (b.rngMul && Math.random() < 0.5) uid = 'rng';
+        else uid = pick(['inf', 'inf', 'rng', 'cav']);
+        const u = UNITS.find(x => x.id === uid);
+        const c = unitCost(race, u);
+        if (popUsed(f.id) + u.pop > popCap(f.id) || !canPay(f, c)) { trainBudget--; continue; }
+        pay(f, c); r.army[uid] = (r.army[uid] || 0) + 1; trainBudget--;
+      }
+      // атака
+      const threshold = 1.7 - diff.aggr; // чем агрессивнее, тем меньше нужен перевес
+      for (const r of ownedRegions(f.id)) {
+        if (armyCount(r.army) === 0) continue;
+        const targets = botFrontier(r, f.id);
+        if (!targets.length) continue;
+        const myP = armyPower(r.army, f, true).p;
+        // цель: самая слабая / ценная
+        targets.sort((a, c) => {
+          const pa = armyPower(a.army, a.owner >= 0 ? facOf(a.owner) : null, false).p + towerDef(a) - (a.gold ? 5 : 0);
+          const pc = armyPower(c.army, c.owner >= 0 ? facOf(c.owner) : null, false).p + towerDef(c) - (c.gold ? 5 : 0);
+          return pa - pc;
+        });
+        const dst = targets[0];
+        const dP = armyPower(dst.army, dst.owner >= 0 ? facOf(dst.owner) : null, false).p + towerDef(dst) + 1;
+        if (myP >= dP * threshold) {
+          const res = moveOrAttack(r, dst, f.id);
+          if (res.win && dst.owner === 0) {/* отбор у игрока */ }
+        }
+      }
+      // дипломатия ботов: дрейф + союзы/вражда между собой и к игроку
+      for (const o of G.factions) {
+        if (o.id === f.id || !o.alive) continue;
+        if (o.id > f.id && o.id !== 0) { // пара ботов — считаем один раз
+          const border = ownedRegions(f.id).some(r => G.adj[r.id].some(i => G.regions[i].owner === o.id));
+          if (border) addRel(f.id, o.id, -(1 + Math.round(diff.aggr * 2)));
+          else addRel(f.id, o.id, +1);
+          if (Math.random() < 0.12) addRel(f.id, o.id, rnd(2) ? 18 : -18); // спонтанные сдвиги
+        }
+      }
+      // медленное восстановление отношений с игроком, если нет вражды рядом
+      if (Math.random() < 0.3) {
+        const border = ownedRegions(f.id).some(r => G.adj[r.id].some(i => G.regions[i].owner === 0));
+        addRel(0, f.id, border ? -1 : +2);
+      }
+    }
+    refreshAlive();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Проверка конца игры / звёзды / награда                              */
+  /* ------------------------------------------------------------------ */
+  function checkEnd() {
+    refreshAlive();
+    const mine = ownedRegions(0).length;
+    if (mine === 0) { G.over = 'lose'; renderResult(); return true; }
+    if (aliveEnemies() === 0) { G.over = 'win'; renderResult(); return true; }
+    return false;
+  }
+
+  function computeStars() {
+    const par = G.size.par;
+    const ratio = par / Math.max(G.turn, 1);
+    let base = ratio * 2.1 + (G.diff.star || 0);
+    return clamp(Math.round(base), 1, 5);
+  }
+  function computeCoins(stars) {
+    const base = G.size.coin * (G.diff.coin || 1) * (0.55 + stars * 0.11);
+    return Math.round(base);
+  }
+
+  function endGame(win) {
+    const st = store(); st.games++;
+    if (win) {
+      st.wins++;
+      const stars = computeStars();
+      const rid = G.cfg.raceId;
+      st.best[rid] = Math.max(st.best[rid] || 0, stars);
+    }
+    markF('p');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  РЕНДЕР                                                              */
+  /* ------------------------------------------------------------------ */
+  function ensureRoot() {
+    if (root && document.body.contains(root)) return root;
+    root = document.createElement('div'); root.id = 'strat';
+    (document.getElementById('app') || document.body).appendChild(root);
+    return root;
+  }
+
+  function close() {
+    runToken++; G = null;
+    if (root) { root.classList.add('st-closing'); const r = root; setTimeout(() => { if (r && r.parentNode) r.parentNode.removeChild(r); if (root === r) root = null; }, 200); }
+  }
+
+  /* ---------- экран настройки ---------- */
+  const setupState = { size: 'medium', nOpp: 1, raceId: (RACES[0] && RACES[0].id) || 'egypt', diff: 'medium' };
+
+  function renderSetup() {
+    const el = ensureRoot(); el.className = 'st-on';
+    const st = store();
+    const sizeBtns = Object.values(D.SIZES).map(s =>
+      `<button class="st-chip ${setupState.size === s.id ? 'sel' : ''}" data-act="size" data-v="${s.id}">${esc(s.name)}<small>${s.regions} регионов</small></button>`).join('');
+    const maxOpp = (D.SIZES[setupState.size] || {}).maxOpp || 3;
+    if (setupState.nOpp > maxOpp) setupState.nOpp = maxOpp;
+    let oppBtns = '';
+    for (let n = 1; n <= maxOpp; n++) oppBtns += `<button class="st-chip ${setupState.nOpp === n ? 'sel' : ''}" data-act="opp" data-v="${n}">${n}<small>соперник${n > 1 ? (n < 5 ? 'а' : 'ов') : ''}</small></button>`;
+    const diffBtns = Object.values(D.DIFFS).map(d =>
+      `<button class="st-chip ${setupState.diff === d.id ? 'sel' : ''}" data-act="diff" data-v="${d.id}">${esc(d.name)}</button>`).join('');
+    const raceCards = RACES.map(r => {
+      const best = st.best[r.id] || 0;
+      const stars = best ? Array.from({ length: 5 }, (_, i) => `<span class="st-star ${i < best ? 'on' : ''}">${ic('star', 11)}</span>`).join('') : '<small>нет рекорда</small>';
+      return `<button class="st-race ${setupState.raceId === r.id ? 'sel' : ''}" data-act="race" data-v="${r.id}" style="--rc:${r.color}">
+        <div class="st-crest">${crest(r, 46)}</div>
+        <div class="st-race-b"><b>${esc(r.name)}</b><span class="st-tag">${esc(r.tag)}</span><p>${esc(r.desc)}</p><div class="st-best">${stars}</div></div></button>`;
+    }).join('');
+
+    el.innerHTML = `<div class="st-scrim"></div><div class="st-sheet st-setup">
+      <header class="st-top"><div class="st-ttl">${ic('castle', 22)}<b>Властелины слов</b></div>
+        <button class="st-x" data-act="close" aria-label="Закрыть">${ic('x', 20)}</button></header>
+      <div class="st-scroll">
+        <p class="st-lead">Пошаговая стратегия: строй базу, отвечай на слова ради ресурсов, заключай союзы и захвати карту.</p>
+        <h3 class="st-h">Размер карты</h3><div class="st-row">${sizeBtns}</div>
+        <h3 class="st-h">Соперники</h3><div class="st-row">${oppBtns}</div>
+        <h3 class="st-h">Народ и его дар</h3><div class="st-races">${raceCards}</div>
+        <h3 class="st-h">Сложность бота</h3><div class="st-row">${diffBtns}</div>
+      </div>
+      <div class="st-foot"><button class="st-go" data-act="start">${ic('sword', 20)} В бой!</button></div>
+    </div>`;
+    bindSetup(el);
+  }
+
+  function bindSetup(el) {
+    el.onclick = e => {
+      const btn = e.target.closest('[data-act]'); if (!btn) return;
+      const act = btn.dataset.act, v = btn.dataset.v;
+      if (act === 'close') return close();
+      if (act === 'size') { setupState.size = v; sndF('tap'); return renderSetup(); }
+      if (act === 'opp') { setupState.nOpp = +v; sndF('tap'); return renderSetup(); }
+      if (act === 'race') { setupState.raceId = v; sndF('tap'); return renderSetup(); }
+      if (act === 'diff') { setupState.diff = v; sndF('tap'); return renderSetup(); }
+      if (act === 'start') { sndF('win'); newGame({ size: setupState.size, nOpp: setupState.nOpp, raceId: setupState.raceId, diff: setupState.diff }); startPlayerTurn(); }
+    };
+  }
+
+  /* ---------- игровой экран ---------- */
+  function regionNode(r) {
+    const col = r.owner >= 0 ? facOf(r.owner).color : (D.NEUTRAL || '#9AA0A8');
+    const sel = G.selected === r.id;
+    const moveTarget = G.moveFrom != null && G.adj[G.moveFrom].includes(r.id);
+    const cnt = armyCount(r.army);
+    const dots = Object.keys(r.bld).filter(k => r.bld[k]).slice(0, 4)
+      .map((k, i) => `<circle cx="${r.x - 3 + i * 2}" cy="${r.y + 4.4}" r="0.9" fill="#fff" opacity=".9"/>`).join('');
+    return `<g class="st-node ${sel ? 'sel' : ''} ${moveTarget ? 'tgt' : ''}" data-r="${r.id}">
+      <circle class="st-hit" cx="${r.x}" cy="${r.y}" r="7.5" fill="transparent"/>
+      ${r.base ? `<circle cx="${r.x}" cy="${r.y}" r="6.3" fill="none" stroke="${col}" stroke-width="0.7" opacity=".55"/>` : ''}
+      <circle class="st-disc" cx="${r.x}" cy="${r.y}" r="5" fill="${col}"/>
+      ${r.gold ? `<circle cx="${r.x + 3.2}" cy="${r.y - 3.2}" r="1.7" fill="#FFD23F" stroke="#C98600" stroke-width=".5"/>` : ''}
+      ${r.base ? `<path d="M${r.x - 2.3} ${r.y + 1.6}V${r.y - 1.4}l1.2 .8v-.8l1.1 .8v-.8l.8-.6.8 .6v.8l1.1-.8v.8l1.2-.8v3Z" fill="#fff" opacity=".92"/>`
+        : cnt ? `<text x="${r.x}" y="${r.y + 1.6}" class="st-cnt" text-anchor="middle">${cnt}</text>` : ''}
+      ${!r.base && cnt ? '' : dots}
+      ${cnt && !r.base ? dots : ''}
+    </g>`;
+  }
+
+  function mapSVG() {
+    const edges = [];
+    const seen = new Set();
+    for (let i = 0; i < G.adj.length; i++) for (const j of G.adj[i]) {
+      const k = relKey(i, j); if (seen.has(k)) continue; seen.add(k);
+      const a = G.regions[i], b = G.regions[j];
+      edges.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="st-edge"/>`);
+    }
+    return `<svg class="st-map" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+      <g>${edges.join('')}</g>${G.regions.map(regionNode).join('')}</svg>`;
+  }
+
+  function resBar() {
+    const f = facOf(0);
+    const cap = popCap(0), used = popUsed(0);
+    return `<div class="st-res">
+      <span class="st-r gold">${COINIC}<b>${f.gold}</b></span>
+      <span class="st-r food">${ic('gift', 15)}<b>${f.food}</b></span>
+      <span class="st-r pop">${ic('shield', 15)}<b>${used}/${cap}</b></span>
+      <span class="st-r turn">Ход ${G.turn}</span></div>`;
+  }
+
+  function panel() {
+    if (G.moveFrom != null) {
+      const src = G.regions[G.moveFrom];
+      return `<div class="st-panel"><div class="st-p-h">${ic('target', 16)} Выбери соседний регион для похода (${armyCount(src.army)} воинов)</div>
+        <button class="st-btn soft" data-act="cancelMove">Отмена</button></div>`;
+    }
+    if (G.selected == null) {
+      return `<div class="st-panel"><div class="st-p-h st-hint">Коснись региона. ${ic('castle', 14)} твоя столица — собирай дань и строй войско.</div></div>`;
+    }
+    const r = G.regions[G.selected];
+    const mine = r.owner === 0;
+    const ownerName = r.owner >= 0 ? esc(facOf(r.owner).name) : 'Нейтральный';
+    const blds = BUILDINGS.map(b => { const l = r.bld[b.id] || 0; return l ? `<span class="st-bl">${bIcon(b.id, 13)}${l}</span>` : ''; }).join('');
+    const armyStr = UNITS.map(u => (r.army[u.id] ? `<span class="st-bl">${ic(u.icon, 13)}${r.army[u.id]}</span>` : '')).join('') || '<small>пусто</small>';
+    let acts = '';
+    if (mine) {
+      acts = `<div class="st-acts">
+        ${!r.harvested ? `<button class="st-btn gold" data-act="harvest">${COINIC} Сбор дани</button>` : `<button class="st-btn soft" disabled>Собрано</button>`}
+        <button class="st-btn" data-act="buildMenu">${bIcon('house', 16)} Строить</button>
+        ${r.bld.barracks ? `<button class="st-btn" data-act="trainMenu">${ic('sword', 16)} Нанять</button>` : ''}
+        ${armyCount(r.army) ? `<button class="st-btn" data-act="move">${ic('flag', 16)} Поход</button>` : ''}
+      </div>`;
+    } else {
+      acts = `<div class="st-acts"><button class="st-btn soft" data-act="deselect">Закрыть</button></div>`;
+    }
+    return `<div class="st-panel">
+      <div class="st-p-h"><b>${r.base ? 'Столица' : r.gold ? 'Золотая жила' : 'Регион'} #${r.id + 1}</b> · ${ownerName}</div>
+      <div class="st-p-row">${blds || '<small>нет построек</small>'} <span class="st-sep"></span> ${armyStr}</div>
+      ${acts}</div>`;
+  }
+
+  function render() {
+    if (!G) return;
+    const el = ensureRoot(); el.className = 'st-on';
+    const busy = G.phase !== 'player' || G.busy;
+    el.innerHTML = `<div class="st-game ${busy ? 'busy' : ''}">
+      <header class="st-top">
+        ${resBar()}
+        <div class="st-top-b">
+          <button class="st-ib" data-act="diplo" aria-label="Дипломатия">${ic('flag', 18)}</button>
+          <button class="st-ib" data-act="help" aria-label="Правила">${ic('book', 18)}</button>
+          <button class="st-ib" data-act="quit" aria-label="Выйти">${ic('x', 18)}</button>
+        </div>
+      </header>
+      <div class="st-legend">${G.factions.filter(f => f.alive).map(f => `<span class="st-lg"><i style="background:${f.color}"></i>${esc(f.name)} · ${ownedRegions(f.id).length}${f.id !== 0 ? (allied(0, f.id) ? ' ' + ic('check', 11) : '') : ''}</span>`).join('')}</div>
+      <div class="st-stage">${mapSVG()}</div>
+      ${panel()}
+      <div class="st-endbar"><button class="st-end" data-act="endturn" ${busy ? 'disabled' : ''}>${ic('check', 18)} Завершить ход</button></div>
+      ${G.phase !== 'player' ? `<div class="st-thinking">${ic('bolt', 20)} Ход соперников…</div>` : ''}
+    </div>`;
+    bindGame(el);
+  }
+
+  function bindGame(el) {
+    el.onclick = e => {
+      const node = e.target.closest('[data-r]');
+      if (node && G.phase === 'player' && !G.busy) {
+        const r = G.regions[+node.dataset.r];
+        if (!r) return;
+        if (G.moveFrom != null) { doMoveTo(r); return; }
+        G.selected = r.id; sndF('tap'); render(); return;
+      }
+      const btn = e.target.closest('[data-act]'); if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === 'quit') return confirmQuit();
+      if (act === 'help') return renderHelp();
+      if (act === 'diplo') return renderDiplomacy();
+      if (G.phase !== 'player' || G.busy) return;
+      const r = G.selected != null ? G.regions[G.selected] : null;
+      if (act === 'deselect') { G.selected = null; return render(); }
+      if (act === 'harvest' && r) return doHarvest(r);
+      if (act === 'buildMenu' && r) return renderBuildMenu(r);
+      if (act === 'trainMenu' && r) return renderTrainMenu(r);
+      if (act === 'move' && r) { G.moveFrom = r.id; sndF('tap'); return render(); }
+      if (act === 'cancelMove') { G.moveFrom = null; return render(); }
+      if (act === 'endturn') return endTurn();
+    };
+  }
+
+  function endTurn() {
+    G.phase = 'bots'; G.selected = null; G.moveFrom = null; render();
+    const ep = G.epoch;
+    setTimeout(() => {
+      if (!G || G.epoch !== ep) return;
+      runBots();
+      if (checkEnd()) return;
+      G.turn++;
+      startPlayerTurn();
+    }, 480);
+  }
+
+  /* ---------- вложенные листы (строить / нанять / дипломатия / помощь) ---------- */
+  function subSheet(html) {
+    const el = ensureRoot();
+    let sub = el.querySelector('.st-sub');
+    if (!sub) { sub = document.createElement('div'); sub.className = 'st-sub'; el.appendChild(sub); }
+    sub.innerHTML = `<div class="st-sub-scrim" data-sub="close"></div><div class="st-sub-card">${html}</div>`;
+    return sub;
+  }
+  function closeSub() { const el = ensureRoot(); const sub = el.querySelector('.st-sub'); if (sub) sub.remove(); }
+
+  function renderBuildMenu(r) {
+    const fac = facOf(0);
+    const rows = BUILDINGS.map(b => {
+      const l = r.bld[b.id] || 0, maxed = l >= b.max, locked = b.req === 'gold' && !r.gold;
+      const c = bldCost(fac.race, b);
+      const dis = maxed || locked || !canPay(fac, c);
+      return `<button class="st-opt ${dis ? 'dis' : ''}" data-build="${b.id}" ${dis ? 'disabled' : ''}>
+        <span class="st-opt-i">${bIcon(b.id, 20)}</span>
+        <span class="st-opt-m"><b>${esc(b.name)}${l ? ' · ур.' + l : ''}</b><small>${esc(b.desc)}</small></span>
+        <span class="st-opt-c">${maxed ? 'макс' : locked ? 'нужна жила' : `${COINIC}${c.gold}${c.food ? ' ' + ic('gift', 11) + c.food : ''}`}</span></button>`;
+    }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>${rows}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const b = e.target.closest('[data-build]'); if (!b || b.disabled) return;
+      doBuild(r, b.dataset.build); renderBuildMenu(r);
+    };
+  }
+
+  function renderTrainMenu(r) {
+    const fac = facOf(0);
+    const cap = popCap(0), used = popUsed(0);
+    const rows = UNITS.map(u => {
+      const c = unitCost(fac.race, u);
+      const b = fac.race.bonus;
+      let mul = u.kind === 'inf' ? (b.infMul || 1) : u.kind === 'rng' ? (b.rngMul || 1) : (b.cavMul || 1);
+      const eff = Math.round(u.str * mul * (b.atkMul || 1) * 10) / 10;
+      const dis = used + u.pop > cap || !canPay(fac, c);
+      return `<button class="st-opt ${dis ? 'dis' : ''}" data-unit="${u.id}" ${dis ? 'disabled' : ''}>
+        <span class="st-opt-i">${ic(u.icon, 20)}</span>
+        <span class="st-opt-m"><b>${esc(u.name)}</b><small>сила ${eff} · ${u.pop} насел.${u.pierce ? ' · бьёт сквозь стены' : ''}</small></span>
+        <span class="st-opt-c">${COINIC}${c.gold} ${ic('gift', 11)}${c.food}</span></button>`;
+    }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Казарма · население ${used}/${cap}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>${rows}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const b = e.target.closest('[data-unit]'); if (!b || b.disabled) return;
+      doTrain(r, b.dataset.unit); renderTrainMenu(r);
+    };
+  }
+
+  function relMeter(v) {
+    const pct = (v + 100) / 2; // 0..100
+    const col = v >= ALLY ? 'var(--green-ink,#30a14e)' : v <= -40 ? 'var(--red-ink,#e5383b)' : 'var(--gold-ink,#B87D0A)';
+    return `<div class="st-rel"><i style="width:${pct}%;background:${col}"></i></div>`;
+  }
+  function renderDiplomacy() {
+    const rows = G.factions.filter(f => f.id !== 0 && f.alive).map(f => {
+      const v = rel(0, f.id);
+      const label = v >= ALLY ? 'союзник' : v <= -40 ? 'враг' : 'нейтралитет';
+      return `<div class="st-diprow" style="--rc:${f.color}">
+        <div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.race.tag}</small></div>
+        ${relMeter(v)}
+        <div class="st-dip-bot"><small>${label} · ${v > 0 ? '+' : ''}${v}</small>
+          ${v >= ALLY ? `<span class="st-ally">${ic('check', 13)} союз</span>` : `<button class="st-btn sm" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`}</div></div>`;
+    }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Дипломатия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>
+      <p class="st-note">Верный ответ укрепляет союз (порог ${ALLY}), ошибка роняет отношения. Союзники не нападают.</p>${rows || '<p class="st-note">Соперников не осталось.</p>'}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const b = e.target.closest('[data-diplo]'); if (!b) return;
+      doDiplomacy(+b.dataset.diplo);
+    };
+  }
+
+  function renderHelp() {
+    const sub = subSheet(`<div class="st-sub-h"><b>Как играть</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>
+      <div class="st-help">
+        <p><b>Цель.</b> Уничтожить всех соперников или занять всю карту.</p>
+        <p><b>Ресурсы.</b> ${COINIC} золото и ${ic('gift', 13)} еда. Жми «Сбор дани» в своих регионах и <b>верно отвечай на слово</b> — так приходит доход. Ошибка — лишь треть урожая.</p>
+        <p><b>Стройки.</b> Шахта (золото, только на жиле), ферма (еда), казарма (найм войск, +население), башня (оборона), усадьба (+население).</p>
+        <p><b>Армия.</b> Нанимай в казарме, веди «Походом» в соседний регион: пустой — займёшь, с врагом — бой по сумме сил (башня добавляет оборону, лучники бьют сквозь стены).</p>
+        <p><b>Дипломатия.</b> Предложи союз — ответь на слово. Верно — отношения растут до союза, ошибка — падают. Боты тоже дружат и воюют между собой.</p>
+        <p><b>Звёзды.</b> Чем быстрее победа и выше сложность — тем больше звёзд и монет.</p>
+      </div>`);
+    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) closeSub(); };
+  }
+
+  function confirmQuit() {
+    const sub = subSheet(`<div class="st-sub-h"><b>Покинуть битву?</b></div>
+      <p class="st-note">Текущая партия не сохранится.</p>
+      <button class="st-btn" data-q="stay">Остаться</button>
+      <button class="st-btn soft" data-q="leave">Выйти в меню</button>`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-q="stay"]')) return closeSub();
+      if (e.target.closest('[data-q="leave"]')) { closeSub(); G = null; renderSetup(); }
+    };
+  }
+
+  /* ---------- экран итога ---------- */
+  function renderResult() {
+    const win = G.over === 'win';
+    endGame(win);
+    const stars = win ? computeStars() : 0;
+    const coins = win ? computeCoins(stars) : 0;
+    if (win && coins) addCoinsF(coins);
+    sndF(win ? 'win' : 'wrong');
+    const starRow = Array.from({ length: 5 }, (_, i) => `<span class="st-rstar ${i < stars ? 'on' : ''}">${ic('star', 30)}</span>`).join('');
+    const el = ensureRoot(); el.className = 'st-on';
+    el.innerHTML = `<div class="st-scrim"></div><div class="st-sheet st-result ${win ? 'win' : 'lose'}">
+      <div class="st-res-ic">${win ? ic('castle', 56) : ic('shield', 56)}</div>
+      <h2>${win ? 'Победа!' : 'Поражение'}</h2>
+      <p class="st-note">${win ? `Карта покорена за ${G.turn} ходов.` : 'Твои земли захвачены. Попробуй иначе.'}</p>
+      ${win ? `<div class="st-rstars">${starRow}</div>` : ''}
+      ${win && coins ? `<div class="st-reward">${COINIC}<b>+${coins}</b> монет</div>` : ''}
+      <button class="st-go" data-act="retry">${ic('swap', 18)} Новая партия</button>
+      <button class="st-btn soft" data-act="close">Выйти</button>
+    </div>`;
+    el.onclick = e => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'retry') { G = null; renderSetup(); }
+      if (b.dataset.act === 'close') close();
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Стили                                                               */
+  /* ------------------------------------------------------------------ */
+  addCSSf(`
+#strat{position:fixed;inset:0;z-index:140;display:none;font-family:var(--display,inherit)}
+#strat.st-on{display:block}
+#strat.st-closing{opacity:0;transition:opacity .2s ease}
+#strat .st-scrim{position:absolute;inset:0;background:rgba(8,10,16,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.st-sheet{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94%);max-height:92vh;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--fg,#111);border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;animation:st-pop .3s cubic-bezier(.2,.9,.25,1)}
+@keyframes st-pop{from{transform:translate(-50%,-46%) scale(.96);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+.st-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--sep,#eee)}
+.st-ttl{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px}
+.st-x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(127,127,127,.14);color:var(--fg,#111);border:0}
+.st-x.sm{width:30px;height:30px}
+.st-scroll{overflow-y:auto;padding:14px 16px;-webkit-overflow-scrolling:touch}
+.st-lead,.st-note{color:var(--fg-2,#777);font-size:13.5px;line-height:1.4;margin:0 0 6px}
+.st-h{font-size:13px;color:var(--fg-2,#777);font-weight:700;margin:16px 0 8px}
+.st-row{display:flex;flex-wrap:wrap;gap:8px}
+.st-chip{flex:1;min-width:86px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 8px;border-radius:14px;background:var(--sheet-surface,rgba(127,127,127,.09));color:var(--fg,#111);border:2px solid transparent;font-weight:700;font-size:14px;transition:.15s}
+.st-chip small{font-weight:500;font-size:11px;color:var(--fg-2,#888)}
+.st-chip.sel{border-color:var(--accent,#2E6BE6);background:var(--surface,#fff)}
+.st-chip:active{transform:scale(.97)}
+.st-races{display:flex;flex-direction:column;gap:8px}
+.st-race{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:11px 12px;border-radius:16px;background:var(--sheet-surface,rgba(127,127,127,.08));color:var(--fg,#111);border:2px solid transparent;transition:.15s}
+.st-race.sel{border-color:var(--rc,#2E6BE6);background:var(--surface,#fff);box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.st-race:active{transform:scale(.99)}
+.st-crest{flex:none}
+.st-race-b{min-width:0}
+.st-race-b b{font-size:16px}
+.st-tag{display:block;font-size:12.5px;font-weight:700;color:var(--rc,#B87D0A);margin:1px 0 4px}
+.st-race-b p{margin:0;font-size:12.5px;color:var(--fg-2,#777);line-height:1.35}
+.st-best{display:flex;align-items:center;gap:2px;margin-top:5px;color:var(--gold-ink,#B87D0A)}
+.st-best small{color:var(--fg-2,#aaa);font-size:11px}
+.st-star{opacity:.28}.st-star.on{opacity:1}
+.st-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--sep,#eee)}
+.st-go{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:15px;background:var(--accent,#2E6BE6);color:#fff;font-size:17px;font-weight:800;border:0}
+.st-go:active{transform:scale(.98)}
+/* игровой экран */
+.st-game{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg,#f2f2f7);color:var(--fg,#111)}
+.st-game.busy{pointer-events:none}
+.st-game .st-top{background:var(--surface,#fff);padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}
+.st-res{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-r{display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:15px}
+.st-r .coin,.st-r .ic{width:16px;height:16px}
+.st-r.turn{margin-left:auto;font-size:13px;color:var(--fg-2,#888);font-weight:700}
+.st-top-b{display:flex;gap:6px}
+.st-ib{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--sheet-surface,rgba(127,127,127,.12));color:var(--fg,#111);border:0}
+.st-ib:active{transform:scale(.94)}
+.st-legend{display:flex;gap:10px;overflow-x:auto;padding:7px 12px;background:var(--surface,#fff);border-bottom:1px solid var(--sep,#eee);white-space:nowrap}
+.st-lg{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--fg-2,#666)}
+.st-lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.st-stage{flex:1;min-height:0;display:grid;place-items:center;padding:8px;overflow:hidden}
+.st-map{width:100%;height:100%;max-width:min(560px,92vh);touch-action:manipulation}
+.st-edge{stroke:rgba(127,127,127,.4);stroke-width:.5}
+.st-node{cursor:pointer}
+.st-node .st-disc{transition:transform .15s;transform-box:fill-box;transform-origin:center}
+.st-node.sel .st-disc{stroke:var(--fg,#111);stroke-width:1}
+.st-node.tgt .st-disc{stroke:var(--accent,#2E6BE6);stroke-width:1.1;animation:st-blink 1s infinite}
+@keyframes st-blink{50%{opacity:.5}}
+.st-cnt{font-size:4.6px;font-weight:800;fill:#fff}
+.st-panel{background:var(--surface,#fff);border-top:1px solid var(--sep,#eee);padding:10px 14px;min-height:56px}
+.st-p-h{font-size:14px;font-weight:700;margin-bottom:6px}
+.st-p-h.st-hint,.st-hint{color:var(--fg-2,#888);font-weight:500}
+.st-p-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:9px;font-size:13px}
+.st-bl{display:inline-flex;align-items:center;gap:2px;font-weight:700;background:var(--sheet-surface,rgba(127,127,127,.1));padding:2px 7px;border-radius:9px;font-size:12.5px}
+.st-sep{flex:1}
+.st-acts{display:flex;gap:7px;flex-wrap:wrap}
+.st-btn{flex:1;min-width:100px;display:flex;align-items:center;justify-content:center;gap:5px;min-height:46px;border-radius:13px;background:var(--sheet-surface,rgba(127,127,127,.12));color:var(--fg,#111);font-weight:700;font-size:14px;border:0;transition:.12s}
+.st-btn:active{transform:scale(.97)}
+.st-btn.gold{background:var(--gold-ink,#B87D0A);color:#fff}
+.st-btn.soft{background:transparent;color:var(--fg-2,#888)}
+.st-btn.sm{min-height:38px;min-width:0;padding:0 12px;font-size:13px}
+.st-btn[disabled]{opacity:.45}
+.st-endbar{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface,#fff)}
+.st-end{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;border-radius:14px;background:var(--accent,#2E6BE6);color:#fff;font-weight:800;font-size:16px;border:0}
+.st-end:active{transform:scale(.98)}.st-end[disabled]{opacity:.5}
+.st-thinking{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;background:var(--surface,#fff);color:var(--fg,#111);padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-weight:700;animation:st-pop .25s}
+/* вложенные листы */
+.st-sub{position:absolute;inset:0;z-index:5}
+.st-sub-scrim{position:absolute;inset:0;background:rgba(8,10,16,.4)}
+.st-sub-card{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(560px,100%);max-height:84vh;overflow-y:auto;background:var(--surface,#fff);color:var(--fg,#111);border-radius:22px 22px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px rgba(0,0,0,.3);animation:st-up .28s cubic-bezier(.2,.9,.25,1)}
+@keyframes st-up{from{transform:translate(-50%,100%)}to{transform:translate(-50%,0)}}
+.st-sub-h{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:800;margin-bottom:10px}
+.st-opt{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:11px 12px;border-radius:14px;background:var(--sheet-surface,rgba(127,127,127,.08));color:var(--fg,#111);border:0;margin-bottom:8px}
+.st-opt:active{transform:scale(.99)}
+.st-opt.dis{opacity:.5}
+.st-opt-i{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--surface,#fff);color:var(--accent,#2E6BE6)}
+.st-opt-m{flex:1;min-width:0}.st-opt-m b{font-size:14.5px}.st-opt-m small{display:block;font-size:12px;color:var(--fg-2,#888)}
+.st-opt-c{flex:none;display:inline-flex;align-items:center;gap:2px;font-weight:800;font-size:13.5px;color:var(--gold-ink,#B87D0A)}
+.st-opt-c .coin,.st-opt-c .ic{width:13px;height:13px}
+.st-diprow{padding:11px 12px;border-radius:14px;background:var(--sheet-surface,rgba(127,127,127,.08));margin-bottom:9px}
+.st-dip-top{display:flex;align-items:center;gap:7px;font-weight:700}
+.st-dip-top small{color:var(--fg-2,#888);font-weight:500;margin-left:auto;font-size:11.5px}
+.st-dot{width:11px;height:11px;border-radius:50%}
+.st-rel{height:8px;border-radius:5px;background:rgba(127,127,127,.18);overflow:hidden;margin:8px 0}
+.st-rel i{display:block;height:100%;transition:width .3s}
+.st-dip-bot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-dip-bot small{color:var(--fg-2,#888)}
+.st-ally{display:inline-flex;align-items:center;gap:3px;color:var(--green-ink,#30a14e);font-weight:700;font-size:13px}
+.st-help p{font-size:13.5px;line-height:1.5;margin:0 0 9px;color:var(--fg-2,#555)}
+.st-help b{color:var(--fg,#111)}
+/* итог */
+.st-result{text-align:center;padding:26px 22px calc(22px + env(safe-area-inset-bottom,0px));align-items:center}
+.st-res-ic{color:var(--accent,#2E6BE6);margin-bottom:6px}
+.st-result.lose .st-res-ic{color:var(--red-ink,#e5383b)}
+.st-result h2{font-size:26px;margin:0 0 4px}
+.st-rstars{display:flex;gap:4px;margin:10px 0}
+.st-rstar{color:var(--gold-ink,#B87D0A);opacity:.25;transition:.3s}
+.st-rstar.on{opacity:1;animation:st-pop .4s}
+.st-reward{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:800;color:var(--gold-ink,#B87D0A);margin:6px 0 16px}
+.st-reward .coin{width:22px;height:22px}
+.st-result .st-go{margin-bottom:8px}
+`);
+
+  /* ------------------------------------------------------------------ */
+  /*  Точка входа                                                         */
+  /* ------------------------------------------------------------------ */
+  function open() {
+    if (!RACES.length) { toastF('<span>Данные стратегии не загружены</span>'); return; }
+    G = null; runToken++;
+    ensureRoot();
+    renderSetup();
+  }
+
+  window.Strategy = { open };
 })();
 
 ;

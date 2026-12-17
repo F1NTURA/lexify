@@ -109,11 +109,12 @@
   /* ---------- СЛОЖНОСТЬ ----------
      eraCap — до какой эпохи доходят боты. */
   const DIFFS = {
-    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.65, think: 5.0, coin: 1.0, star: 0.0, wt: 1, eraCap: 2 },
-    medium: { id: 'medium', name: 'Средняя',      eco: 0.95, think: 3.6, coin: 1.4, star: 0.6, wt: 2, eraCap: 3 },
-    hard:   { id: 'hard',   name: 'Сложная',      eco: 1.25, think: 2.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4 },
-    insane: { id: 'insane', name: 'Очень сложная', eco: 1.6,  think: 1.8, coin: 2.6, star: 1.7, wt: 3, eraCap: 4 },
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.65, think: 5.0, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 180, ramp: 180 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.95, think: 3.6, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 135, ramp: 160 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 1.25, think: 2.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 100, ramp: 130 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.6,  think: 1.8, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 70,  ramp: 110 },
   };
+  // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия выходит на максимум.
 
   const BIOMES = [
     { id: 'meadow', name: 'Луга',    base: 'grass',  forestMul: 1.0, goldMul: 1.0 },
@@ -123,14 +124,14 @@
     { id: 'swamp',  name: 'Болото',  base: 'swamp',  forestMul: 1.5, goldMul: 0.8 },
   ];
   const TERRAIN = {
-    grass:    { a: '#7FB85C', b: '#8FC96A' },
-    forest:   { a: '#4F8F43', b: '#5B9E4C', tree: '#2F6E33', trunk: '#7A5230' },
-    desert:   { a: '#E3C77A', b: '#EAD48C', tree: '#9DA35A', trunk: '#8A6E3A' },
-    snow:     { a: '#D9E4EC', b: '#E8F0F5', tree: '#5E7E6A', trunk: '#6E5A48' },
-    swamp:    { a: '#5E6E4A', b: '#6B7C54', tree: '#3C5236', trunk: '#4A3B2A' },
-    water:    { a: '#4FA3D1', b: '#5CB3DE', foam: '#BFE4F2' },
-    mountain: { a: '#9A8E82', b: '#B2A698', rock: '#7A6E62', snow: '#EDE8E0' },
-    gold:     '#FFD23F', uran: '#7CE84B',
+    grass:    { a: '#86C06A', b: '#95CE78' },
+    forest:   { a: '#5B9E4C', b: '#67A957', tree: '#2E7D46', tree2: '#3C9456', trunk: '#6B4A2E' },
+    desert:   { a: '#E8CE86', b: '#F1DA98', tree: '#A6AB63', trunk: '#8A6E3A' },
+    snow:     { a: '#DCE8F0', b: '#EDF4FA', tree: '#6A8C77', trunk: '#6E5A48' },
+    swamp:    { a: '#627A52', b: '#6F875D', tree: '#39583C', trunk: '#4A3B2A' },
+    water:    { a: '#3FA9E0', b: '#5BBDEC', deep: '#2E8FC4', foam: '#CDEBF8' },
+    mountain: { a: '#A79B8E', b: '#BCB1A3', rock: '#857A6D', snow: '#F3EFE8' },
+    gold:     '#FFCE3A', uran: '#86E85A',
   };
 
   const TIME = { dayLength: 70, startYear: 500, eraName: 'Эпохи' };

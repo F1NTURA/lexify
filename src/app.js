@@ -649,7 +649,7 @@ function renderLangDyn(freshId) {
     const list = cols[i]; hidden += Math.max(0, list.length - cap);
     return `<div class="colm ${cls[i]}"><div class="colm-h"><span>${names[i]}</span><span class="num">${list.length}</span></div>${list.length ? list.slice(0, cap).map(w => `<button class="chipw${w.d <= now && i > 0 ? ' due' : ''}${w.i === freshId ? ' new' : ''}" data-act="word" data-id="${w.i}"><b>${esc(w.w)}</b><span>${esc(w.t)}</span></button>`).join('') : `<div class="colm-empty">${empty[i]}</div>`}</div>`;
   };
-  bw.innerHTML = n ? `<h2 class="h2" style="margin:6px 0 0">Мои слова</h2><div class="board">${colHTML(0)}${colHTML(1)}${colHTML(2)}</div>${hidden ? `<button class="btn btn-soft" data-act="board-all">Показать все слова (ещё ${hidden})</button>` : ''}<p class="board-note">Точка — слово пора повторить</p>` : '';
+  bw.innerHTML = n ? `<div style="display:flex;align-items:center;gap:10px;margin:6px 0 0"><h2 class="h2" style="margin:0;flex:1">Мои слова</h2><button class="btn btn-soft btn-sm" data-act="my-words">${icon('copy', 16)}Списком · для ChatGPT</button></div><div class="board">${colHTML(0)}${colHTML(1)}${colHTML(2)}</div>${hidden ? `<button class="btn btn-soft" data-act="board-all">Показать все слова (ещё ${hidden})</button>` : ''}<p class="board-note">Точка — слово пора повторить</p>` : '';
 }
 function addWord() {
   const iw = $('#add-w'), it = $('#add-t'); if (!iw || !it) return;
@@ -695,6 +695,55 @@ function wordSheet(id) {
 <div><label class="label" for="ed-n">Заметка — видна после ответа</label><input class="field" id="ed-n" value="${esc(w.n)}" maxlength="80" autocapitalize="off" placeholder="необязательно"></div>
 <button class="btn btn-primary" data-act="save-word" data-id="${w.i}">Сохранить</button>
 <div class="row-btns"><button class="btn btn-soft" data-act="reset-word" data-id="${w.i}">Учить заново</button><button class="btn btn-danger" data-act="del-word" data-id="${w.i}">Удалить</button></div>`);
+}
+
+/* ---------- «Мои слова»: просмотр по статусам + копирование для нейросетей ---------- */
+function copyStr(text, msg) {
+  const done = () => { toast(`${icon('check', 18)}<span>${esc(msg || 'Скопировано')}</span>`, 2800); try { Snd.play('tap'); } catch (e) { /* тихо */ } };
+  const fb = () => {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('Не удалось скопировать — выдели текст вручную'); }
+    ta.remove();
+  };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb(); } catch (e) { fb(); }
+}
+function wordsByStatus(lang) {
+  const g = [[], [], []];
+  for (const w of words(lang).list) g[st(w)].push(w);
+  g[0].sort((a, b) => b.c - a.c); g[1].sort((a, b) => a.d - b.d); g[2].sort((a, b) => (b.b - a.b) || (b.r - a.r));
+  return g;
+}
+function myWordsText(lang) {
+  const l = langById(lang), g = wordsByStatus(lang), total = g[0].length + g[1].length + g[2].length;
+  const sec = (name, arr) => `${name} (${arr.length}):\n${arr.length ? arr.map(w => `${w.w} — ${w.t}`).join('\n') : '—'}`;
+  return `Мои слова — ${l ? l.name : lang} (${total})\n\n${sec('НЕ ЗНАЮ', g[0])}\n\n${sec('УЧУ', g[1])}\n\n${sec('ЗНАЮ', g[2])}`;
+}
+function aiPrompt(lang, kind) {
+  const l = langById(lang), name = l ? l.name : lang, g = wordsByStatus(lang);
+  const cap = (arr, n) => arr.slice(0, n).map(w => `${w.w} (${w.t})`).join(', ') + (arr.length > n ? ` … (+${arr.length - n})` : '');
+  const lists = `\n\nСЛОВА, КОТОРЫЕ Я УЧУ (используй их как можно чаще):\n${cap(g[1], 150) || '—'}`
+    + `\n\nСЛОВА, КОТОРЫЕ Я ЗНАЮ (вставляй иногда для повторения):\n${cap(g[2], 60) || '—'}`
+    + `\n\nСЛОВА, КОТОРЫЕ Я ПОКА НЕ ЗНАЮ (вводи аккуратно, по 1–2 за сообщение, сразу с переводом):\n${cap(g[0], 60) || '—'}`;
+  if (kind === 'story') return `Придумай короткую, простую и увлекательную историю на языке «${name}», включив в неё как можно больше слов из моих списков ниже — особенно из «УЧУ». Выделяй эти слова жирным и давай перевод сложных мест в скобках. Пиши на начальном уровне, короткими фразами. После истории задай мне 3 вопроса по ней на «${name}».${lists}`;
+  return `Ты — дружелюбный собеседник, помогаешь мне учить язык «${name}». Веди со мной живой простой диалог на «${name}», ЧАСТО вплетая слова из моих списков ниже, чтобы я их запоминал. Делай упор на слова из «УЧУ». Новые слова из «НЕ ЗНАЮ» вводи по 1–2 за сообщение сразу с переводом в скобках. Сложные места переводи в скобках. Пиши короткими простыми фразами и всегда заканчивай вопросом ко мне. Начни первым: поздоровайся и задай вопрос.${lists}`;
+}
+addCSS('.mw-acts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.mw-acts .btn{flex:1 1 44%}'
+  + '.mw-sec{margin-bottom:12px}.mw-sec-h{display:flex;justify-content:space-between;align-items:center;font:700 14px var(--display);padding:7px 11px;border-radius:12px 12px 0 0}'
+  + '.mw-sec-h.r{background:var(--red-soft);color:var(--red-ink)}.mw-sec-h.o{background:var(--orange-soft,#ffe9cf);color:var(--orange-ink,#b5650a)}.mw-sec-h.g{background:var(--green-soft);color:var(--green-ink)}'
+  + '.mw-list{max-height:40vh;overflow:auto;background:var(--sheet-surface,rgba(127,127,127,.07));border-radius:0 0 12px 12px}'
+  + '.mw-w{display:flex;justify-content:space-between;gap:12px;padding:8px 11px;border-bottom:1px solid var(--sep)}.mw-w:last-child{border-bottom:0}.mw-w b{font-weight:600}.mw-w span{color:var(--fg-2);text-align:right}');
+function myWordsSheet() {
+  const lang = UI.lang, l = langById(lang); if (!l) return;
+  const g = wordsByStatus(lang), total = g[0].length + g[1].length + g[2].length;
+  if (!total) { toast('Сначала добавь слова'); return; }
+  const names = ['Не знаю', 'Учу', 'Знаю'], cls = ['r', 'o', 'g'];
+  const sec = i => `<div class="mw-sec"><div class="mw-sec-h ${cls[i]}"><span>${names[i]}</span><span class="num">${g[i].length}</span></div>${g[i].length ? `<div class="mw-list">${g[i].map(w => `<div class="mw-w"><b>${esc(w.w)}</b><span>${esc(w.t)}</span></div>`).join('')}</div>` : '<div class="colm-empty">пусто</div>'}</div>`;
+  sheet(`<h2 class="sheet-title">Мои слова · ${esc(l.name)}</h2>
+<p class="sheet-text">${wordsN(total)}. Скопируй их для ChatGPT и других нейросетей — болтать и учить с твоими словами.</p>
+<div class="mw-acts"><button class="btn btn-tint" data-act="copy-words">${icon('copy', 18)}Скопировать слова</button><button class="btn btn-primary" data-act="copy-ai-talk">${icon('sparkle', 18)}Промпт: поговори</button><button class="btn btn-primary" data-act="copy-ai-story">${icon('book', 18)}Промпт: история</button></div>
+${sec(0)}${sec(1)}${sec(2)}
+<button class="btn btn-soft" data-act="close">Закрыть</button>`);
 }
 function bulkSheet() {
   sheet(`<h2 class="sheet-title">Добавить списком</h2><p class="sheet-text">Каждая пара с новой строки: слово, тире, перевод. Подойдут и знак «=», и табуляция.</p>
@@ -1294,6 +1343,10 @@ const ACT = {
   'bulk-add': el => { const n = addMany(parseBulk($('#bulk-text').value)); if (n) closeSheet(el.closest('.scrim')); },
   starter: () => { closeSheet(); addMany(STARTER[UI.lang] || []); },
   'board-all': () => { UI.boardAll = true; renderLangDyn(); },
+  'my-words': () => myWordsSheet(),
+  'copy-words': () => copyStr(myWordsText(UI.lang), 'Слова скопированы'),
+  'copy-ai-talk': () => copyStr(aiPrompt(UI.lang, 'talk'), 'Промпт скопирован — вставь в ChatGPT'),
+  'copy-ai-story': () => copyStr(aiPrompt(UI.lang, 'story'), 'Промпт скопирован — вставь в ChatGPT'),
   word: el => wordSheet(el.dataset.id),
   'speak-word': el => { const w = findWord(UI.lang, el.dataset.id); if (w) Speech.say(w.w, langById(UI.lang)); },
   'save-word': el => {

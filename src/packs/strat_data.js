@@ -66,10 +66,39 @@
     { id: 'academy',  name: 'Академия',        icon: 'academy',  era: 0, hp: 260, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
     { id: 'military', name: 'Военный лагерь',  icon: 'military', era: 1, hp: 380, pop: 3, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
     { id: 'tower',    name: 'Башня',           icon: 'tower',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
-    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика.' },
+    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
+    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  era: 2, hp: 240, wood: 4, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
     { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', era: 4, hp: 220, uran: 6, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
-    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, missiles: true, cost: { gold: 160, food: 40, wood: 80 }, desc: 'Разработка и пуск ракет, вплоть до ядерной.' },
+    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
   ];
+
+  /* ---------- МАТЕРИАЛЫ (крафт из зданий; тратятся на улучшения/постройки/торговлю) ----------
+     makeBy — здание-производитель; икона в движке. Производство идёт тиком, пока здание стоит. */
+  const MATERIALS = [
+    { id: 'brick',  name: 'Кирпич', makeBy: 'factory', desc: 'Делает Завод. Нужен для улучшений зданий и Лесопилки.' },
+    { id: 'lumber', name: 'Доска',  makeBy: 'sawmill',  desc: 'Пилит Лесопилка (быстрее у леса). Нужна для сильных улучшений и Ракетной шахты.' },
+  ];
+
+  /* ---------- УЛУЧШЕНИЕ ОТДЕЛЬНОГО ЗДАНИЯ (сток материалов) ----------
+     Поднимает прочность и отдачу здания. cost(toLvl) — что стоит перейти на уровень toLvl. */
+  const BLD_UPGRADE = {
+    max: 3,
+    hpMul: 0.3,    // +30% к прочности за уровень
+    outMul: 0.25,  // +25% к производству/добыче за уровень
+    cost: n => ({ brick: 2 + 6 * (n - 1), lumber: n >= 3 ? 6 : 0 }),
+  };
+
+  /* ---------- ТОРГОВЛЯ (цены за 1 единицу материала, в золоте) ----------
+     buy — сколько золота платит ПОКУПАТЕЛЬ за единицу; sell — сколько получает ПРОДАВЕЦ.
+     Союзникам — выгоднее (дешевле купить, дороже продать). qty — размер одной сделки. */
+  const TRADE = {
+    qty: 5,
+    brick:  { buy: 7, sell: 4 },
+    lumber: { buy: 9, sell: 5 },
+    allyBuyMul: 0.8, allySellMul: 1.3,
+    relGain: 2,       // +к отношениям за каждую сделку
+    giftRel: 8,       // +к отношениям за подарок золота
+  };
 
   /* ---------- РАКЕТЫ (эпоха Будущее) ----------
      dmg — урон в эпицентре; radius — радиус поражения (тайлов);
@@ -153,5 +182,6 @@
   (typeof window !== 'undefined' ? window : globalThis).STRAT_DATA = {
     ERAS, eraCost, eraNeed, RACES, UNITS, BUILDINGS, MISSILES, UPGRADES, PERSONALITIES, START,
     SIZES, DIFFS, BIOMES, TERRAIN, TIME, FACTION_COLORS, NEUTRAL, ALLY_THRESH, WAR_THRESH, BUILD_RADIUS,
+    MATERIALS, BLD_UPGRADE, TRADE,
   };
 })();

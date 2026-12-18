@@ -6096,10 +6096,39 @@ ACHS.push(
     { id: 'academy',  name: 'Академия',        icon: 'academy',  era: 0, hp: 260, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
     { id: 'military', name: 'Военный лагерь',  icon: 'military', era: 1, hp: 380, pop: 3, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
     { id: 'tower',    name: 'Башня',           icon: 'tower',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
-    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика.' },
+    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
+    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  era: 2, hp: 240, wood: 4, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
     { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', era: 4, hp: 220, uran: 6, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
-    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, missiles: true, cost: { gold: 160, food: 40, wood: 80 }, desc: 'Разработка и пуск ракет, вплоть до ядерной.' },
+    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
   ];
+
+  /* ---------- МАТЕРИАЛЫ (крафт из зданий; тратятся на улучшения/постройки/торговлю) ----------
+     makeBy — здание-производитель; икона в движке. Производство идёт тиком, пока здание стоит. */
+  const MATERIALS = [
+    { id: 'brick',  name: 'Кирпич', makeBy: 'factory', desc: 'Делает Завод. Нужен для улучшений зданий и Лесопилки.' },
+    { id: 'lumber', name: 'Доска',  makeBy: 'sawmill',  desc: 'Пилит Лесопилка (быстрее у леса). Нужна для сильных улучшений и Ракетной шахты.' },
+  ];
+
+  /* ---------- УЛУЧШЕНИЕ ОТДЕЛЬНОГО ЗДАНИЯ (сток материалов) ----------
+     Поднимает прочность и отдачу здания. cost(toLvl) — что стоит перейти на уровень toLvl. */
+  const BLD_UPGRADE = {
+    max: 3,
+    hpMul: 0.3,    // +30% к прочности за уровень
+    outMul: 0.25,  // +25% к производству/добыче за уровень
+    cost: n => ({ brick: 2 + 6 * (n - 1), lumber: n >= 3 ? 6 : 0 }),
+  };
+
+  /* ---------- ТОРГОВЛЯ (цены за 1 единицу материала, в золоте) ----------
+     buy — сколько золота платит ПОКУПАТЕЛЬ за единицу; sell — сколько получает ПРОДАВЕЦ.
+     Союзникам — выгоднее (дешевле купить, дороже продать). qty — размер одной сделки. */
+  const TRADE = {
+    qty: 5,
+    brick:  { buy: 7, sell: 4 },
+    lumber: { buy: 9, sell: 5 },
+    allyBuyMul: 0.8, allySellMul: 1.3,
+    relGain: 2,       // +к отношениям за каждую сделку
+    giftRel: 8,       // +к отношениям за подарок золота
+  };
 
   /* ---------- РАКЕТЫ (эпоха Будущее) ----------
      dmg — урон в эпицентре; radius — радиус поражения (тайлов);
@@ -6183,6 +6212,7 @@ ACHS.push(
   (typeof window !== 'undefined' ? window : globalThis).STRAT_DATA = {
     ERAS, eraCost, eraNeed, RACES, UNITS, BUILDINGS, MISSILES, UPGRADES, PERSONALITIES, START,
     SIZES, DIFFS, BIOMES, TERRAIN, TIME, FACTION_COLORS, NEUTRAL, ALLY_THRESH, WAR_THRESH, BUILD_RADIUS,
+    MATERIALS, BLD_UPGRADE, TRADE,
   };
 })();
 
@@ -80621,6 +80651,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   const moonSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="#CBD5E8"/></svg>`;
   const pauseSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`;
   const playSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7Z"/></svg>`;
+  const brickSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="9" height="5.5" rx="1" fill="#C1562E"/><rect x="13" y="5" width="9" height="5.5" rx="1" fill="#A8461F"/><rect x="2" y="13" width="6" height="5.5" rx="1" fill="#A8461F"/><rect x="10" y="13" width="12" height="5.5" rx="1" fill="#C1562E"/></svg>`;
+  const lumberSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="4.5" rx="1.2" fill="#C9975A"/><rect x="2" y="12" width="20" height="4.5" rx="1.2" fill="#B07F42"/><rect x="2" y="6" width="3" height="4.5" rx="1" fill="#8A5A2E"/><rect x="2" y="12" width="3" height="4.5" rx="1" fill="#6E4A26"/></svg>`;
+  const matSVG = (id, s) => id === 'brick' ? brickSVG(s) : id === 'lumber' ? lumberSVG(s) : woodSVG(s);
+  // строка стоимости в материалах, напр. «🧱8 🪵6» (для подсказок «не хватает»)
+  const matCostStr = c => MATERIALS.filter(m => c && c[m.id]).map(m => matSVG(m.id, 12) + c[m.id]).join(' ');
 
   function crest(race, s) {
     const f = (race && race.flag) || ['#ccc', '#999', '#ccc'];
@@ -80650,8 +80685,15 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   const TIME = D.TIME || { dayLength: 70, startYear: 1000, eraName: 'Средние века' };
   const START = D.START || { gold: 140, food: 110, wood: 70 };
   const ALLY = D.ALLY_THRESH != null ? D.ALLY_THRESH : 60;
+  const WARTH = D.WAR_THRESH != null ? D.WAR_THRESH : -40;
   const NEUTRAL = D.NEUTRAL || '#9AA0A8';
   const BUILD_RADIUS = D.BUILD_RADIUS || 6;
+  const MATERIALS = D.MATERIALS || [];
+  const MAT_IDS = MATERIALS.map(m => m.id);
+  const RES_KEYS = ['gold', 'food', 'wood', 'uran'].concat(MAT_IDS);
+  const matDef = id => MATERIALS.find(m => m.id === id);
+  const TRADE = D.TRADE || { qty: 5, allyBuyMul: 0.8, allySellMul: 1.3, relGain: 2, giftRel: 8 };
+  const BLD_UPGRADE = D.BLD_UPGRADE || { max: 1, hpMul: 0.3, outMul: 0.25, cost: () => ({}) };
   const unitDef = id => UNITS.find(u => u.id === id);
   const bldDef = id => BUILDINGS.find(b => b.id === id);
 
@@ -80837,7 +80879,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       factions.push({
         id: f, isPlayer: isP, race, pers, name: isP ? 'Ты' : (BOTNAMES[(f - 1) % BOTNAMES.length] + ' · ' + race.name + (pers ? ' (' + pers.name + ')' : '')),
         color: isP ? playerRace.color : (palette[(f - 1) % palette.length] || '#888'),
-        gold: START.gold, food: START.food, wood: START.wood, uran: START.uran || 0,
+        gold: START.gold, food: START.food, wood: START.wood, uran: START.uran || 0, brick: 0, lumber: 0,
         up: { eco: 0, army: 0, def: 0 }, xp: 0, level: 1, era: 0, research: null, alive: true,
         thinkCd: 1 + f * 0.4, gatherCd: 0,
       });
@@ -80918,13 +80960,34 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   function gatherYield(fid) {
     const fac = facOf(fid), b = fac.race.bonus, m = ecoMul(fac);
     let gold = 0, food = 0, wood = 6 + nearbyForests(fid) * 1.2, uran = 0;
-    for (const bl of bldsOf(fid)) { gold += bl.def.gold || 0; food += bl.def.food || 0; wood += bl.def.wood || 0; uran += bl.def.uran || 0; }
+    for (const bl of bldsOf(fid)) { const lm = bldOutMul(bl); gold += (bl.def.gold || 0) * lm; food += (bl.def.food || 0) * lm; wood += (bl.def.wood || 0) * lm; uran += (bl.def.uran || 0) * lm; }
     return {
       gold: Math.round(gold * m * (b.goldMul || 1)),
       food: Math.round(food * m * (b.foodMul || 1)),
       wood: Math.round(wood * m * (b.woodMul || 1)),
       uran: Math.round(uran * m),
     };
+  }
+  // множитель отдачи здания от его УЛУЧШЕНИЯ (b.lvl): +outMul за уровень
+  const bldOutMul = b => 1 + (BLD_UPGRADE.outMul || 0.25) * (((b && b.lvl) || 1) - 1);
+  // сколько лесных тайлов рядом с конкретным зданием (для Лесопилки) — кэшируем, местность статична
+  function bldForests(b) {
+    if (b._forests != null) return b._forests;
+    let n = 0; for (const t of G.grid.tiles) if (t.terrain === 'forest' && Math.abs(t.x - b.gx) + Math.abs(t.y - b.gy) <= 4) n++;
+    b._forests = n; return n;
+  }
+  // производство МАТЕРИАЛОВ зданием (Завод → Кирпич, Лесопилка → Доска): ровный ручеёк, пока здание стоит
+  function accrueMaterials(b, dt) {
+    const f = facOf(b.fac); if (!f) return;
+    b._macc = b._macc || {};
+    const eraMul = 1 + 0.15 * (f.era || 0), lvlMul = bldOutMul(b), ecoM = ecoMul(f);
+    for (const k in b.def.makes) {
+      let rate = (b.def.makes[k] || 0) * eraMul * lvlMul * ecoM;
+      if (k === 'lumber') rate *= (1 + 0.14 * bldForests(b));           // Лесопилка лучше работает у леса
+      b._macc[k] = (b._macc[k] || 0) + rate * dt;
+      const n = Math.floor(b._macc[k]);
+      if (n > 0) { f[k] = (f[k] || 0) + n; b._macc[k] -= n; }
+    }
   }
   // #3: пассивный доход (дробный накопитель, целые части капают в казну)
   function accruePassive(f, dt) {
@@ -80938,9 +81001,9 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (n > 0) { f[k] += n; f._acc[k] -= n; }
     }
   }
-  const bldCost = (race, def) => { const k = (race && race.bonus.buildMul) || 1; const c = def.cost || {}; return { gold: Math.round((c.gold || 0) * k), food: Math.round((c.food || 0) * k), wood: Math.round((c.wood || 0) * k) }; };
-  const canPay = (f, c) => f.gold >= (c.gold || 0) && f.food >= (c.food || 0) && f.wood >= (c.wood || 0) && (f.uran || 0) >= (c.uran || 0);
-  const pay = (f, c) => { f.gold -= c.gold || 0; f.food -= c.food || 0; f.wood -= c.wood || 0; f.uran -= c.uran || 0; };
+  const bldCost = (race, def) => { const k = (race && race.bonus.buildMul) || 1; const c = def.cost || {}; const out = { gold: Math.round((c.gold || 0) * k), food: Math.round((c.food || 0) * k), wood: Math.round((c.wood || 0) * k) }; for (const m of MAT_IDS) if (c[m]) out[m] = c[m]; return out; };   // материалы не дешевеют от расового бонуса — они одинаково ценны
+  const canPay = (f, c) => RES_KEYS.every(k => (f[k] || 0) >= (c[k] || 0));
+  const pay = (f, c) => { for (const k of RES_KEYS) if (c[k]) f[k] = (f[k] || 0) - c[k]; };
   function addXP(fid, n) { const f = facOf(fid); f.xp += n; const nl = Math.floor(Math.sqrt(f.xp / 40)) + 1; if (nl > f.level) { f.level = nl; if (fid === 0) toastF(`${ic('star', 16)}<span>Уровень державы ${nl}!</span>`); } }
 
   /* ------------------------------------------------------------------ */
@@ -81042,6 +81105,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
 
   function tickBuilding(b, dt) {
+    // производство материалов (Завод/Лесопилка) — идёт у всех фракций, пока здание стоит
+    if (b.def.makes) accrueMaterials(b, dt);
     // ракетная шахта: разработка ракет
     if (b.def.missiles) {
       if (b.q && b.q.length) {
@@ -81296,6 +81361,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const nMil = (counts.barracks || 0) + (counts.military || 0);
     if (!counts.academy && Math.random() < (w.tech || .6)) wish = 'academy';
     else if (f.era >= 2 && !counts.factory && Math.random() < w.army) wish = 'factory';
+    else if (f.era >= 2 && counts.factory && !counts.sawmill && (f.brick || 0) >= 6 && Math.random() < (w.eco || .6)) wish = 'sawmill';
     else if (f.era >= 4 && !counts.silo && Math.random() < w.aggro) wish = 'silo';
     else if (f.era >= 4 && !counts.uranmine && uranTileNear(f)) wish = 'uranmine';
     else if (Math.random() < w.eco && (counts.farm || 0) < 2 + Math.round(w.eco * 2)) wish = 'farm';
@@ -81312,6 +81378,10 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     botTrain(f, w);
     // улучшения
     if (Math.random() < 0.3) botUpgrade(f, w);
+    // материалы: иногда улучшаем своё здание за Кирпич/Доску
+    if (Math.random() < 0.25) botMatUpgrade(f, w);
+    // лёгкая торговля с другими ботами + предложение торговли игроку
+    botTrade(f, w);
     // манёвры армией
     botArmy(f, w);
     // дипломатия
@@ -81398,6 +81468,37 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       }
     }
   }
+  // бот улучшает одно из своих зданий, если хватает материалов
+  function botMatUpgrade(f, w) {
+    const cand = bldsOf(f.id).filter(b => bldUpgradeCost(b) && canPay(f, bldUpgradeCost(b)));
+    if (!cand.length) return;
+    // приоритет — производящим/экономическим зданиям
+    cand.sort((a, b) => (b.def.makes || b.def.gold ? 1 : 0) - (a.def.makes || a.def.gold ? 1 : 0));
+    const b = cand[0], c = bldUpgradeCost(b);
+    pay(f, c); b.lvl = (b.lvl || 1) + 1; const grow = 1 + (BLD_UPGRADE.hpMul || 0.3); b.maxHp = Math.round(b.maxHp * grow); b.hp = Math.round(b.hp * grow);
+  }
+  // лёгкая торговля: бот сбывает излишек материала тому, кто в нём нуждается; изредка зовёт игрока
+  function botTrade(f, w) {
+    const qty = TRADE.qty || 5;
+    for (const m of MATERIALS) {
+      if (!facMakes(f.id, m.id) || (f[m.id] || 0) < qty * 2) continue;     // продаём только при явном излишке
+      // ищем покупателя среди ДРУГИХ ботов (не воюем, он не производит сам)
+      const buyer = G.factions.find(o => o.id !== 0 && o.id !== f.id && o.alive && !atWar(f.id, o.id) && !facMakes(o.id, m.id) && o.gold >= (TRADE[m.id] ? TRADE[m.id].sell * qty : 999));
+      if (buyer && Math.random() < 0.3 * (w.eco || .6)) {
+        const p = (TRADE[m.id].sell) * qty; f[m.id] -= qty; buyer[m.id] = (buyer[m.id] || 0) + qty; buyer.gold -= p; f.gold += p; addRel(f.id, buyer.id, TRADE.relGain || 2);
+      }
+    }
+    // предложение торговли игроку (если не воюем и есть взаимный интерес), с троттлингом
+    if (atWar(0, f.id) || f._wantsTrade) return;
+    if (G._offerT != null && G.time - G._offerT < 35) return;
+    const canOfferSell = MATERIALS.some(m => facMakes(f.id, m.id) && (f[m.id] || 0) >= qty && !facMakes(0, m.id));  // у них есть то, чего у игрока нет
+    const canOfferBuy = MATERIALS.some(m => !facMakes(f.id, m.id) && facMakes(0, m.id) && (facOf(0)[m.id] || 0) >= qty); // игрок производит то, что им нужно
+    if ((canOfferSell || canOfferBuy) && Math.random() < 0.12) {
+      f._wantsTrade = true; G._offerT = G.time;
+      toastF(`${ic('swap', 15)}<span>«${esc(f.name)}» предлагает торговлю — открой ${ic('flag', 12)} Дипломатию</span>`, 3600);
+      vibF(12);
+    }
+  }
   function enemyTarget(f) {
     const myTH = bldsOf(f.id)[0]; if (!myTH) return null;
     let best = null, bd = 1e9;
@@ -81454,6 +81555,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (def.era > f.era) return 'эпоха: ' + eraName(def.era);
     const c = bldCost(f.race, def);
     if (f.wood < c.wood) return 'мало древесины';
+    for (const m of MATERIALS) if (c[m.id] && (f[m.id] || 0) < c[m.id]) return 'нужен ' + m.name.toLowerCase();
     if (!canPay(f, c)) return 'мало ресурсов';
     if (!placeValid(def, f.id).length) return def.req === 'gold' ? 'нет жилы рядом' : def.req === 'uran' ? 'нет урана рядом' : 'нет места';
     return '';
@@ -81469,6 +81571,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (!bldsOf(0).some(b => Math.abs(b.gx - gx) + Math.abs(b.gy - gy) <= BUILD_RADIUS)) { toastF('<span>Слишком далеко от своих зданий</span>'); return; }
     const c = bldCost(f.race, def);
     if (f.wood < c.wood) { toastF(`${woodSVG(14)}<span>Нужна древесина: ${c.wood}</span>`); sndF('wrong'); return; }
+    for (const m of MATERIALS) if (c[m.id] && (f[m.id] || 0) < c[m.id]) { toastF(`${matSVG(m.id, 14)}<span>Нужно ${esc(m.name)}: ${c[m.id]} — делай на Заводе/Лесопилке</span>`); sndF('wrong'); return; }
     if (!canPay(f, c)) { toastF('<span>Не хватает золота или еды</span>'); sndF('wrong'); return; }
     pay(f, c); addBuilding(0, id, gx, gy, false); sndF('tap'); vibF(8);
     G.placing = null; G.placeSet = null; G._ghost = null;
@@ -81559,6 +81662,71 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
         renderDiplomacy();
       },
     });
+  }
+
+  /* ---- улучшение отдельного здания за материалы (сток Кирпича/Доски) ---- */
+  const bldLvl = b => b.lvl || 1;
+  function bldUpgradeCost(b) { const n = bldLvl(b) + 1; if (n > (BLD_UPGRADE.max || 1)) return null; return BLD_UPGRADE.cost(n); }
+  function doBuildingUpgrade(b) {
+    if (!b || b.fac !== 0) return;
+    const c = bldUpgradeCost(b); const f = facOf(0);
+    if (!c) { toastF('<span>Здание улучшено до предела</span>'); return; }
+    if (!canPay(f, c)) { toastF(`<span>Нужно ${matCostStr(c)} — делай на Заводе/Лесопилке</span>`); sndF('wrong'); return; }
+    pay(f, c); b.lvl = bldLvl(b) + 1;
+    const grow = 1 + (BLD_UPGRADE.hpMul || 0.3);
+    b.maxHp = Math.round(b.maxHp * grow); b.hp = Math.round(b.hp * grow);
+    sndF('right'); vibF(12);
+    toastF(`${bMenuIcon(b.id, 15)}<span>${esc(b.def.name)} улучшен → ур.${b.lvl} (прочнее и продуктивнее)</span>`);
+    renderChrome();
+  }
+
+  /* ---- подарок золота: мгновенно поднимает отношения ---- */
+  function doGift(fid, amount) {
+    const f = facOf(0), o = facOf(fid); if (!o || !o.alive) return;
+    if (f.gold < amount) { toastF('<span>Не хватает золота на подарок</span>'); sndF('wrong'); return; }
+    f.gold -= amount; o.gold += amount;
+    const g = Math.max(1, Math.round((TRADE.giftRel || 8) * (amount / 50)));
+    addRel(0, fid, g); sndF('tap'); vibF(8);
+    toastF(`${COINIC}<span>Подарок «${esc(o.name)}»: −${amount} золота · отношения +${g}</span>`);
+    renderDiplomacy();
+  }
+
+  /* ---- ТОРГОВЛЯ материалами ↔ золото между фракциями ---- */
+  const atWar = (a, b) => a !== b && rel(a, b) <= WARTH;
+  const relStatus = v => v >= ALLY ? 'союз' : v <= WARTH ? 'война' : 'нейтралитет';
+  // производит ли фракция данный материал (есть здание-изготовитель)
+  const facMakes = (fid, mat) => bldsOf(fid).some(b => b.def.makes && b.def.makes[mat]);
+  // цена за 1 единицу: dir='buy' (игрок покупает у них) или 'sell' (игрок продаёт им), с учётом союза
+  function unitPrice(fid, mat, dir) {
+    const base = (TRADE[mat] && TRADE[mat][dir]) || 0; if (!base) return 0;
+    if (allied(0, fid)) return Math.max(1, Math.round(base * (dir === 'buy' ? (TRADE.allyBuyMul || 0.8) : (TRADE.allySellMul || 1.3))));
+    return base;
+  }
+  // фракция ПРОДАЁТ материал игроку: производит его и есть запас
+  const facSells = (fid, mat) => facMakes(fid, mat) && (facOf(fid)[mat] || 0) >= (TRADE.qty || 5);
+  // фракция ПОКУПАЕТ материал у игрока: сама его НЕ производит (дефицит)
+  const facWants = (fid, mat) => !facMakes(fid, mat);
+  function doBuy(fid, mat) {
+    const qty = TRADE.qty || 5, f = facOf(0), o = facOf(fid);
+    if (atWar(0, fid)) { toastF('<span>С врагом не торгуют</span>'); return; }
+    if ((o[mat] || 0) < qty) { toastF('<span>У них нет столько товара</span>'); sndF('wrong'); return; }
+    const price = unitPrice(fid, mat, 'buy') * qty;
+    if (f.gold < price) { toastF('<span>Не хватает золота</span>'); sndF('wrong'); return; }
+    f.gold -= price; o.gold += price; o[mat] -= qty; f[mat] = (f[mat] || 0) + qty;
+    addRel(0, fid, TRADE.relGain || 2); sndF('tap'); vibF(6);
+    toastF(`${matSVG(mat, 14)}<span>Куплено ${qty} ${esc(matDef(mat).name)} за ${price} золота</span>`);
+    renderTrade(fid);
+  }
+  function doSell(fid, mat) {
+    const qty = TRADE.qty || 5, f = facOf(0), o = facOf(fid);
+    if (atWar(0, fid)) { toastF('<span>С врагом не торгуют</span>'); return; }
+    if ((f[mat] || 0) < qty) { toastF('<span>У тебя нет столько товара</span>'); sndF('wrong'); return; }
+    const price = unitPrice(fid, mat, 'sell') * qty;
+    if (o.gold < price) { toastF('<span>У них не хватает золота на закупку</span>'); sndF('wrong'); return; }
+    f[mat] -= qty; o.gold -= price; o[mat] = (o[mat] || 0) + qty; f.gold += price;
+    addRel(0, fid, TRADE.relGain || 2); sndF('tap'); vibF(6);
+    toastF(`${COINIC}<span>Продано ${qty} ${esc(matDef(mat).name)} за ${price} золота</span>`);
+    renderTrade(fid);
   }
 
   /* ------------------------------------------------------------------ */
@@ -82067,6 +82235,16 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       ctx.fillStyle = 'rgba(185,185,185,.5)'; ctx.beginPath(); ctx.arc(cx + HW * 0.42, base.y - TH * 0.95, 5, 0, 7); ctx.arc(cx + HW * 0.56, base.y - TH * 1.3, 4, 0, 7); ctx.arc(cx + HW * 0.3, base.y - TH * 1.25, 3.4, 0, 7); ctx.fill(); // дым
       faceGrid(cx, cy, HW * 0.72, TH * 1.0, 'L', 2, 4, hexA('#FFE08A', .7));
       flag(cx - HW * 0.45, base.y, col);
+    } else if (id === 'sawmill') {
+      // деревянный навес с двускатной крышей + штабель брёвен + дисковая пила
+      const woodPal = { t: mix('#A6703B', '#fff', .2), l: '#A6703B', r: darken('#A6703B', .24) };
+      const base = isoBox(cx - HW * 0.1, cy, HW * 0.5, TH * 0.7, woodPal.t, woodPal.l, woodPal.r);
+      roofGable(cx - HW * 0.1, base.y, HW * 0.56, TH * 0.5, { t: mix('#5A7A3A', '#fff', .2), l: '#5A7A3A', r: darken('#5A7A3A', .24) });
+      // штабель брёвен справа
+      ctx.fillStyle = '#C9975A'; for (const o of [[0, 2], [7, 2], [3.5, -2]]) { ctx.beginPath(); ctx.ellipse(cx + HW * 0.42 + o[0] * 0.5, cy + 3 + o[1], 3.2, 2.2, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#8A5A2E'; ctx.lineWidth = 0.8; ctx.stroke(); ctx.fillStyle = '#B07F42'; ctx.beginPath(); ctx.arc(cx + HW * 0.42 + o[0] * 0.5, cy + 3 + o[1], 1.1, 0, 7); ctx.fill(); ctx.fillStyle = '#C9975A'; }
+      // дисковая пила
+      ctx.fillStyle = '#9AA1A9'; ctx.beginPath(); ctx.arc(cx - HW * 0.28, cy - 2, 4.2, 0, 7); ctx.fill(); ctx.strokeStyle = '#5A5F66'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx - HW * 0.28, cy - 2, 4.2, 0, 7); ctx.stroke(); ctx.fillStyle = '#5A5F66'; ctx.beginPath(); ctx.arc(cx - HW * 0.28, cy - 2, 1.2, 0, 7); ctx.fill();
+      flag(cx - HW * 0.1, base.y, col);
     } else if (id === 'uranmine') {
       const base = isoBox(cx, cy, HW * 0.58, TH * 0.65, '#86936B', '#6E7A5A', '#5A6448');
       ctx.fillStyle = '#241F1B'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.4); ctx.quadraticCurveTo(cx, cy - TH * 0.62, cx + 6, cy - TH * 0.4); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
@@ -82194,6 +82372,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (u && u.fac === 0 && !(b && b.fac === 0)) { clearSel(); u.sel = true; G.sel = [u]; G.selBld = null; sndF('tap'); renderChrome(); return; }
     // 2) СВОЁ здание — всегда открыть его панель (приоритет над приказом движения, #1)
     if (b && b.fac === 0) { clearSel(); G.selBld = b; sndF('tap'); vibF(6); renderChrome(); return; }
+    // 2b) чужая Ратуша без выделения — открыть дипломатию (подарки/торговля/союз)
+    if (!mine.length && b && b.fac !== 0 && b.id === 'townhall') { sndF('tap'); vibF(6); return renderDiplomacy(); }
     // 3) с выделением: враг — атака
     if (mine.length && u && u.fac !== 0 && !allied(0, u.fac)) { orderAttackUnit(mine, u); sndF('tap'); return; }
     if (mine.length && b && b.fac !== 0 && !allied(0, b.fac)) { orderAttackBld(mine, b); sndF('tap'); return; }
@@ -82280,6 +82460,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (act === 'deselectUnits') { clearSel(); sndF('tap'); return renderChrome(); }
     if (act === 'cancelPlace') { G.placing = null; G._ghost = null; G.placeSet = null; return renderChrome(); }
     if (act === 'cancelLaunch') { G.launch = null; return renderChrome(); }
+    if (act === 'bldUp' && G.selBld) return doBuildingUpgrade(G.selBld);
     if (act === 'trainMenu' && G.selBld) return renderTrainMenu(G.selBld);
     if (act === 'siloMenu' && G.selBld) return renderSilo(G.selBld);
     if (act === 'science') return renderAcademy();
@@ -82291,10 +82472,14 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const f = facOf(0);
     const dk = dayDarkness();
     const showU = f.uran > 0 || f.era >= 4 || bldsOf(0).some(b => b.id === 'uranmine');
+    // материалы показываем, когда они есть или стоит производящее здание
+    const matHtml = MATERIALS.map(m => ((f[m.id] || 0) > 0 || bldsOf(0).some(b => b.def.makes && b.def.makes[m.id]))
+      ? `<span class="st-r mat" title="${esc(m.name)} — ${esc(m.desc)}">${matSVG(m.id, 15)}<b>${f[m.id] || 0}</b></span>` : '').join('');
     // #5: подписи-подсказки, чтобы не путать ресурсы, армию и предел населения
     const popTitle = `Население: воинов ${popUsed(0)} из предела ${popCap(0)} (строй Дома, чтобы поднять предел)`;
     head.innerHTML = `<div class="st-res">
       <span class="st-r" title="Золото">${COINIC}<b>${f.gold}</b></span><span class="st-r" title="Еда">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r" title="Древесина">${woodSVG(15)}<b>${f.wood}</b></span>
+      ${matHtml}
       ${showU ? `<span class="st-r uran" title="Уран">☢<b>${f.uran}</b></span>` : ''}
       <span class="st-r pop" title="${esc(popTitle)}">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
       <div class="st-time" title="Год и эпоха">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
@@ -82336,10 +82521,15 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (prod.length) { a += `<button class="st-btn" data-act="trainMenu">${uMenuIcon('militia', 16)} Обучить</button>`; a += `<button class="st-btn soft" data-act="rally">${ic('flag', 16)} Точка сбора</button>`; }
       if (b.def.research) a += `<button class="st-btn" data-act="science">${ic('book', 16)} Исследования</button>`;
       if (b.def.missiles) a += `<button class="st-btn" data-act="siloMenu">${ic('flame', 16)} Ракеты${b.ready && b.ready.length ? ' (' + b.ready.length + ')' : ''}</button>`;
+      // сток материалов: улучшение этого здания за Кирпич/Доску
+      const upc = bldUpgradeCost(b);
+      if (upc) { const can = canPay(facOf(0), upc); a += `<button class="st-btn ${can ? '' : 'soft'}" data-act="bldUp">${ic('star', 16)} Улучшить <span class="st-cost">${matCostStr(upc)}</span></button>`; }
       a += '</div>';
-      const hasAct = prod.length || b.def.research || b.def.missiles;
+      const hasAct = true;
       const q = (b.q && b.q.length) ? `<div class="st-p-row">${b.q.map(j => `<span class="st-bl">${j.def ? uMenuIcon(j.def.id, 12) : ic('flame', 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
-      return `<div class="st-p-h">${bMenuIcon(b.id, 15)} <b>${esc(b.def.name)}</b> · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${hasAct ? a : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`}`;
+      const makes = b.def.makes ? `<div class="st-p-h st-hint">${MATERIALS.filter(m => b.def.makes[m.id]).map(m => matSVG(m.id, 13) + ' ' + esc(m.name)).join(', ')} — производит, пока стоит</div>` : (prod.length || b.def.research || b.def.missiles ? '' : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`);
+      const lvl = bldLvl(b) > 1 ? ` · ур.${bldLvl(b)}` : '';
+      return `<div class="st-p-h">${bMenuIcon(b.id, 15)} <b>${esc(b.def.name)}</b>${lvl} · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${makes}${hasAct ? a : ''}`;
     }
     if (G.sel.length) {
       const by = {}; for (const u of G.sel) by[u.type.id] = (by[u.type.id] || 0) + 1;
@@ -82364,6 +82554,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     military: '<path d="M4 4 13 13m1 1 1.5 4.5L18 16l-4.5-1.5M4 4l-.8 3L6 7.5M20 4l-9 9m-1 1-1.5 4.5L6 16l4.5-1.5M20 4l.8 3L18 7.5"/>',
     tower:    '<path d="M7 21V8L5 7V4h2v2h2V4h2v2h2V4h2v2h2v3l-2 1v13M5 21h14M10 21v-5h4v5"/>',
     factory:  '<path d="M3 21V10l5 3V10l5 3V7l6 4v10ZM3 21h18M7 7V4h2v3"/>',
+    sawmill:  '<circle cx="8" cy="13" r="4.5"/><path d="M8 8.5V13l3 1M4 21h16M6 17v4m12-4v4M13 10l7-4M13 12l7 2"/>',
     uranmine: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2 9.7 4.2m2.3 6L14.3 4.2M12 13.8 9.7 19.8m2.3-6L14.3 19.8M10.2 12 4.2 9.8m6 2.2L4.2 14.2m10-2.2 6-2.2m-6 2.2 6 2.2"/>',
     silo:     '<path d="M12 2c2.4 1.8 3.5 4.6 3.5 7.5 0 2.4-1 4.7-3.5 6.4-2.5-1.7-3.5-4-3.5-6.4C8.5 6.6 9.6 3.8 12 2ZM12 5.5v3M9.3 14l-2 4.2m7.4-4.2 2 4.2M10 20.2h4"/>',
   };
@@ -82388,7 +82579,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       const reqNote = b.req === 'gold' ? ' · на золотой жиле' : b.req === 'uran' ? ' · на урановой жиле' : '';
       const reason = buildReason(b, f);
       const dis = !!reason;
-      const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}</span>`;
+      const matc = MATERIALS.filter(m => c[m.id]).map(m => ' ' + matSVG(m.id, 11) + c[m.id]).join('');
+      const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}${matc}</span>`;
       const tail = dis ? `${cost}<span class="st-reason">${esc(reason)}</span>` : `${cost}<span class="st-ok">${ic('check', 12)} можно</span>`;
       return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${bMenuIcon(b.id, 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
     }).join('');
@@ -82444,9 +82636,45 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   function relMeter(v) { const pct = (v + 100) / 2; const col = v >= ALLY ? 'var(--green-ink,#30a14e)' : v <= -40 ? 'var(--red-ink,#e5383b)' : 'var(--gold-ink,#B87D0A)'; return `<div class="st-rel"><i style="width:${pct}%;background:${col}"></i></div>`; }
   function renderDiplomacy() {
-    const rows = G.factions.filter(f => f.id !== 0 && f.alive).map(f => { const v = rel(0, f.id); const label = v >= ALLY ? 'союзник' : v <= -40 ? 'враг' : 'нейтралитет'; return `<div class="st-diprow"><div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.pers ? f.pers.name : ''}</small></div>${relMeter(v)}<div class="st-dip-bot"><small>${label} · ${v > 0 ? '+' : ''}${v}</small>${v >= ALLY ? `<span class="st-ally">${ic('check', 13)} союз</span>` : `<button class="st-btn sm" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`}</div></div>`; }).join('');
-    const sub = subSheet(`<div class="st-sub-h"><b>Дипломатия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Верный ответ крепит союз (порог ${ALLY}), ошибка роняет отношения. Союзники не нападают.</p>${rows || '<p class="st-note">Соперников не осталось.</p>'}`);
-    sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const b = e.target.closest('[data-diplo]'); if (!b) return; doDiplomacy(+b.dataset.diplo); };
+    const rows = G.factions.filter(f => f.id !== 0 && f.alive).map(f => {
+      const v = rel(0, f.id), status = relStatus(v), war = v <= WARTH, ally = v >= ALLY;
+      const statCls = ally ? 'ally' : war ? 'war' : 'neu';
+      const offer = f._wantsTrade ? `<span class="st-offer">${ic('swap', 12)} предлагает торговлю</span>` : '';
+      const gift = `<button class="st-btn sm" data-gift="${f.id}">${COINIC} Подарить 50</button>`;
+      const trade = `<button class="st-btn sm ${war ? 'soft' : ''}" data-trade="${f.id}" ${war ? 'disabled' : ''}>${ic('swap', 14)} Торговать</button>`;
+      const alli = ally ? `<span class="st-ally">${ic('check', 13)} союз</span>` : `<button class="st-btn sm" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`;
+      return `<div class="st-diprow"><div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.pers ? f.pers.name : ''}</small></div>${relMeter(v)}<div class="st-dip-bot"><small><span class="st-stat ${statCls}">${status}</span> · ${v > 0 ? '+' : ''}${v}</small>${offer}</div><div class="st-acts" style="margin-top:7px">${gift}${trade}${alli}</div></div>`;
+    }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Дипломатия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Подарки и торговля поднимают отношения. Союз (порог ${ALLY}) — через верный ответ на слово; с теми, кто в войне (${WARTH} и ниже), торговать нельзя.</p>${rows || '<p class="st-note">Соперников не осталось.</p>'}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const g = e.target.closest('[data-gift]'); if (g) return doGift(+g.dataset.gift, 50);
+      const t = e.target.closest('[data-trade]'); if (t && !t.disabled) return renderTrade(+t.dataset.trade);
+      const b = e.target.closest('[data-diplo]'); if (b) return doDiplomacy(+b.dataset.diplo);
+    };
+  }
+  function renderTrade(fid) {
+    const o = facOf(fid); if (!o || !o.alive) return renderDiplomacy();
+    o._wantsTrade = false;                                   // открыли торговлю — предложение принято
+    const f = facOf(0), v = rel(0, fid), qty = TRADE.qty || 5;
+    if (atWar(0, fid)) { subSheet(`<div class="st-sub-h"><b>Торговля · ${esc(o.name)}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Идёт война (${v}). Сначала помирись — дари золото, чтобы поднять отношения.</p>`).onclick = e => { if (e.target.closest('[data-sub="close"]')) closeSub(); }; return; }
+    const allyNote = allied(0, fid) ? ` <span class="st-ok">${ic('check', 11)} союзные цены</span>` : '';
+    const rows = MATERIALS.map(m => {
+      const name = esc(m.name), stockO = o[m.id] || 0, stockP = f[m.id] || 0;
+      let btns = '';
+      if (facSells(fid, m.id)) { const p = unitPrice(fid, m.id, 'buy') * qty; const dis = stockO < qty || f.gold < p; btns += `<button class="st-btn sm ${dis ? 'soft' : ''}" data-buy="${m.id}" ${dis ? 'disabled' : ''}>Купить ${qty} · ${COINIC}${p}</button>`; }
+      if (facWants(fid, m.id)) { const p = unitPrice(fid, m.id, 'sell') * qty; const dis = stockP < qty || o.gold < p; btns += `<button class="st-btn sm ${dis ? 'soft' : ''}" data-sell="${m.id}" ${dis ? 'disabled' : ''}>Продать ${qty} · ${COINIC}${p}</button>`; }
+      if (!btns) btns = `<small class="st-note" style="margin:0">нет сделок по этому товару</small>`;
+      const role = facMakes(fid, m.id) ? 'продаёт' : 'нуждается';
+      return `<div class="st-diprow"><div class="st-dip-top">${matSVG(m.id, 16)}<b>${name}</b><small>${role} · у них ${stockO}, у тебя ${stockP}</small></div><div class="st-acts" style="margin-top:4px">${btns}</div></div>`;
+    }).join('');
+    const sub = subSheet(`<div class="st-sub-h"><b>Торговля · ${esc(o.name)}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Их казна: ${COINIC}${o.gold}. Каждая сделка чуть крепит отношения.${allyNote}</p>${rows}<button class="st-btn soft wide" data-back="1">${ic('flag', 15)} Назад к дипломатии</button>`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      if (e.target.closest('[data-back]')) return renderDiplomacy();
+      const bb = e.target.closest('[data-buy]'); if (bb && !bb.disabled) return doBuy(fid, bb.dataset.buy);
+      const ss = e.target.closest('[data-sell]'); if (ss && !ss.disabled) return doSell(fid, ss.dataset.sell);
+    };
   }
   function renderHelp() {
     const sub = subSheet(`<div class="st-sub-h"><b>Как играть</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><div class="st-help">
@@ -82457,6 +82685,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       <p><b>Войска.</b> Ополчение (дёшево), Лучники (бьют издали), Конница (быстрая), Таран (крушит здания). Выбери здание → «Обучить».</p>
       <p><b>Наука и эпохи.</b> Построй Академию, жми «Наука» и верным ответом веди державу сквозь эпохи: Древность → Средневековье → Индустрия → Современность → Будущее. Новые эпохи открывают войска, здания и улучшения.</p>
       <p><b>Будущее.</b> ☢ Добывай уран (Урановая шахта на зелёной жиле). В Ракетной шахте разрабатывай ракеты — вплоть до ЯДЕРНОЙ — и бей по площади: выбери ракету, затем тапни цель на карте.</p>
+      <p><b>Материалы.</b> ${brickSVG(13)} Кирпич делает Завод, ${lumberSVG(13)} Доску — Лесопилка (быстрее у леса). Трать их на «Улучшить здание» (прочнее и продуктивнее), Лесопилку и Ракетную шахту.</p>
+      <p><b>Дипломатия и торговля.</b> Тапни вражескую Ратушу или жми ${ic('flag', 13)} сверху. Дари золото и торгуй материалами (${COINIC} ↔ ${brickSVG(12)}${lumberSVG(12)}) — это растит отношения; с союзниками цены выгоднее, с врагами торговать нельзя. Союз крепи верным ответом на слово.</p>
       <p><b>Улучшения.</b> Экономика, Армия, Оборона — ветки растут с эпохой.</p>
       <p><b>Победа.</b> Разрушь Ратуши всех врагов. Потеряешь свою — поражение. Чем быстрее и сложнее — тем больше звёзд и монет.</p></div>`);
     sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) closeSub(); };
@@ -82662,6 +82892,22 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
 }
 `);
 
+  /* материалы в HUD, статусы дипломатии, значок предложения торговли */
+  addCSSf(`
+.st-r.mat{background:rgba(193,86,46,.14)}
+.st-r.mat b{color:#9A3F1E}
+.st-stat{font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:.3px;padding:1px 6px;border-radius:7px}
+.st-stat.war{color:#fff;background:var(--red-ink,#e5383b)}
+.st-stat.neu{color:var(--fg,#333);background:rgba(127,127,127,.2)}
+.st-stat.ally{color:#fff;background:var(--green-ink,#30a14e)}
+.st-offer{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#fff;background:linear-gradient(180deg,#5B8DEF,#2E6BE6);padding:2px 8px;border-radius:9px;animation:st-alarm 1.1s ease-in-out infinite}
+.st-offer svg{vertical-align:-1px}
+.st-dip-bot{flex-wrap:wrap}
+.st-diprow .st-acts .st-btn{min-width:0;flex:1 1 auto;font-size:12.5px;padding:0 10px}
+.st-btn .st-cost{margin-left:2px}
+.st-btn .st-cost svg{width:12px;height:12px;vertical-align:-2px}
+`);
+
   /* ================================================================== */
   /*  Точка входа                                                        */
   /* ================================================================== */
@@ -82679,6 +82925,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       orderMoveGroup, orderAttackBld, astar, checkEnd, bldsOf, unitsOf, popCap, popUsed, gatherYield, bakeTerrain,
       draw: () => draw(0), facOf: id => facOf(id), eliminate, doDevelopMissile, startLaunch, fireMissile, explodeMissile,
       unitDef, bldDef, missDef, MISSILES, ERAS, uCost,
+      doBuildingUpgrade, bldUpgradeCost, doGift, doBuy, doSell, facSells, facWants, facMakes, unitPrice, accrueMaterials, tickBuilding, MATERIALS, TRADE,
     };
   } catch (e) { /* */ }
 })();

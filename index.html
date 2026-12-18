@@ -6139,16 +6139,18 @@ ACHS.push(
   /* ---------- СЛОЖНОСТЬ ----------
      eraCap — до какой эпохи доходят боты. */
   const DIFFS = {
-    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180, graceEco: 0.30, graceBld: 4, graceArmy: 4, postBld: 14, postArmy: 20 },
-    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135, graceEco: 0.40, graceBld: 5, graceArmy: 5, postBld: 18, postArmy: 26 },
-    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105, graceEco: 0.55, graceBld: 6, graceArmy: 6, postBld: 22, postArmy: 32 },
-    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85,  graceEco: 0.70, graceBld: 7, graceArmy: 8, postBld: 26, postArmy: 40 },
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180, graceEco: 0.30, graceBld: 4, graceArmy: 2, postBld: 14, postArmy: 20, wave: 55 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135, graceEco: 0.40, graceBld: 5, graceArmy: 3, postBld: 18, postArmy: 26, wave: 45 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105, graceEco: 0.55, graceBld: 6, graceArmy: 6, postBld: 22, postArmy: 32, wave: 35 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85,  graceEco: 0.70, graceBld: 7, graceArmy: 8, postBld: 26, postArmy: 40, wave: 28 },
   };
   // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия/экономика выходят на максимум;
   // eraGate — минимум секунд на каждую эпоху у ботов (не дают им уйти в будущее слишком быстро).
   // graceEco — доля обычного дохода бота во время перемирия (чтобы не копил армию впрок);
   // graceBld/graceArmy — потолок зданий/войск у бота в перемирие (соизмеримо с игроком);
-  // postBld/postArmy — куда растут эти потолки ПОСЛЕ перемирия (плавно за ramp секунд).
+  // postBld/postArmy — куда растут эти потолки ПОСЛЕ перемирия (плавно за ramp секунд);
+  // wave — за сколько секунд ПОСЛЕ перемирия первая атака бота нарастает от части армии до полной
+  //        (чтобы новичок пережил первую волну, а не получил полный стек в t=0).
 
   const BIOMES = [
     { id: 'meadow', name: 'Луга',    base: 'grass',  forestMul: 1.0, goldMul: 1.0 },
@@ -80723,6 +80725,19 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       const t = tiles[bi]; t.terrain = t.base; t.trees = 0; t.gold = false; t.uran = false;
       // расчистим пятачок вокруг базы: убрать лес в радиусе 1, чтобы было где строить
       for (const d of DIR8) { const n = at(t.x + d[0], t.y + d[1]); if (n && n.terrain === 'forest') { n.terrain = n.base; n.trees = 0; } }
+      // #3: гарантируем золотую жилу рядом с КАЖДОЙ базой (симметрично игроку и ботам) —
+      // чтобы Шахта была доступна в раннем гейме и экономика была достижима
+      let hasGold = false;
+      for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS && !hasGold; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) { if (Math.abs(dx) + Math.abs(dy) > BUILD_RADIUS) continue; const n = at(t.x + dx, t.y + dy); if (n && n.gold) { hasGold = true; break; } }
+      if (!hasGold) {
+        let best = null, bd = 1e9;
+        for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
+          const dd = dx * dx + dy * dy; if (dd < 4) continue;                 // не прямо под базой — в паре клеток
+          const n = at(t.x + dx, t.y + dy); if (!n || !buildableTerr(n) || n.gold || n.uran || bases.includes(n.i)) continue;
+          if (dd < bd) { bd = dd; best = n; }
+        }
+        if (best) best.gold = true;
+      }
     }
     return { w, h, tiles, _bases: bases };
   }
@@ -80824,8 +80839,9 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       let spot = nearSpot(t.x, t.y, true);
       if (!spot) { const s2 = nearSpot(t.x, t.y, false); if (s2) { const tt = tileAt(s2.x, s2.y); if (tt) { tt.terrain = tt.base; tt.trees = 0; spot = s2; } } }
       if (spot) addBuilding(f, 'barracks', spot.x, spot.y, true);
-      // 3 ополчения
-      for (let k = 0; k < 3; k++) { const s = nearSpot(t.x, t.y, false); spawnUnit(f, 'militia', (s ? s.x : t.x) + (Math.random() - 0.5), (s ? s.y : t.y) + (Math.random() - 0.5)); }
+      // стартовые ополченцы (игроку — чуть больше, чтобы было чем встретить первую волну)
+      const nStart = f === 0 ? 5 : 3;
+      for (let k = 0; k < nStart; k++) { const s = nearSpot(t.x, t.y, false); spawnUnit(f, 'militia', (s ? s.x : t.x) + (Math.random() - 0.5), (s ? s.y : t.y) + (Math.random() - 0.5)); }
     });
     return G;
   }
@@ -80887,6 +80903,18 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       wood: Math.round(wood * m * (b.woodMul || 1)),
       uran: Math.round(uran * m),
     };
+  }
+  // #3: пассивный доход (дробный накопитель, целые части капают в казну)
+  function accruePassive(f, dt) {
+    if (!f) return;
+    const y = gatherYield(f.id);
+    f._acc = f._acc || { gold: 0, food: 0, wood: 0, uran: 0 };
+    const rate = dt / 8;                                  // один «сбор-эквивалент» примерно за 8 секунд
+    for (const k of ['gold', 'food', 'wood', 'uran']) {
+      f._acc[k] += (y[k] || 0) * rate;
+      const n = Math.floor(f._acc[k]);
+      if (n > 0) { f[k] += n; f._acc[k] -= n; }
+    }
   }
   const bldCost = (race, def) => { const k = (race && race.bonus.buildMul) || 1; const c = def.cost || {}; return { gold: Math.round((c.gold || 0) * k), food: Math.round((c.food || 0) * k), wood: Math.round((c.wood || 0) * k) }; };
   const canPay = (f, c) => f.gold >= (c.gold || 0) && f.food >= (c.food || 0) && f.wood >= (c.wood || 0) && (f.uran || 0) >= (c.uran || 0);
@@ -80957,6 +80985,16 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     G.year = TIME.startYear + Math.floor(G.time / TIME.dayLength);
     // кулдауны игрока
     const p = facOf(0); if (p.gatherCd > 0) p.gatherCd = Math.max(0, p.gatherCd - dt);
+    // #3: пассивный ручеёк дохода игроку (помимо «Сбора») — ~1 «сбор-эквивалент» за 8с от зданий,
+    // чтобы экономика не упиралась только в темп викторины и армию можно было копить
+    accruePassive(p, dt);
+    // #2: предупреждение «Волна идёт!» за несколько секунд до конца перемирия
+    const grc = G.diff.grace || 0;
+    if (!G._waveWarned && grc > 0 && G.time >= grc - 6 && G.time < grc + 2 && aliveEnemies() > 0) {
+      G._waveWarned = true;
+      toastF(`${ic('flame', 16)}<span><b>⚠ Волна идёт!</b> Перемирие кончается — готовь оборону</span>`, 3200);
+      vibF([50, 40, 50]); sndF('wrong');
+    }
     // маркеры приказов
     for (const m of G.markers) m.t -= dt; G.markers = G.markers.filter(m => m.t > 0);
     // ракеты в полёте
@@ -80971,8 +81009,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     separate(dt);
     // чистка мёртвых
     G.units = G.units.filter(u => u.hp > 0);
-    if (G.sel.length) G.sel = G.sel.filter(u => u.hp > 0);
-    if (G.selBld && G.buildings.indexOf(G.selBld) < 0) G.selBld = null;
+    // #1d: убираем павших из выделения КАЖДЫЙ тик и перерисовываем панель, чтобы «Выбрано: N» не врало
+    if (G.sel.length) { const before = G.sel.length; G.sel = G.sel.filter(u => u.hp > 0); if (G.sel.length !== before) refreshPanel(); }
+    if (G.selBld && G.buildings.indexOf(G.selBld) < 0) { G.selBld = null; refreshPanel(); }
+    // #1b: сводка потерь игрока
+    flushLosses();
     // боты
     for (const f of G.factions) { if (f.id === 0 || !f.alive) continue; f.thinkCd -= dt; if (f.thinkCd <= 0) { f.thinkCd = G.diff.think * (0.8 + Math.random() * 0.4); botThink(f); } }
     checkEnd();
@@ -81011,7 +81052,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (b.cd <= 0) {
         let best = null, bd = b.def.range;
         for (const u of G.units) { if (u.fac === b.fac || allied(b.fac, u.fac)) continue; const d = dist(u.x, u.y, b.gx, b.gy); if (d <= bd) { bd = d; best = u; } }
-        if (best) { best.hp -= b.def.dmg * towerMul(facOf(b.fac)); best.hitFx = 0.2; b.cd = b.def.atkCd || 1.1; if (best.hp <= 0) onUnitKilled(best, b.fac); }
+        if (best) { best.hp -= b.def.dmg * towerMul(facOf(b.fac)); best.hitFx = 0.2; markCombat(best); b.cd = b.def.atkCd || 1.1; if (best.hp <= 0) onUnitKilled(best, b.fac); }
       }
     }
   }
@@ -81067,7 +81108,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
         if (u.cd <= 0) {
           u.cd = t.atkCd;
           const dmg = t.dmg * dmgMul(facOf(u.fac));
-          if (target) { target.hp -= dmg; target.hitFx = 0.2; if (target.hp <= 0) onUnitKilled(target, u.fac); }
+          if (target) { target.hp -= dmg; target.hitFx = 0.2; markCombat(target); if (target.hp <= 0) onUnitKilled(target, u.fac); }
           else { tb.hp -= dmg * (t.vsBld || 1); if (tb.fac === 0 && u.fac !== 0) warnAttack(tb); if (tb.hp <= 0) onBldKilled(tb, u.fac); }
         }
       } else if (lineClear(u.x, u.y, tx, ty)) {
@@ -81127,6 +81168,17 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   // база под атакой, если по нашему зданию били недавно
   const underAttack = () => G && G._attackT != null && (G.time - G._attackT) < 6;
+  // наш отряд в бою недавно (для привлечения внимания к сражению, #1)
+  const underCombat = () => G && G._combatT != null && (G.time - G._combatT) < 4;
+  // #1c: отметить место боя, когда по НАШЕМУ юниту прилетело — чтобы подсветить и навести камеру
+  function markCombat(u) { if (!u || u.fac !== 0) return; G._combatT = G.time; G._combatX = u.x; G._combatY = u.y; }
+  // точка боя за экраном? (тогда покажем баннер «К бою» — иначе видно по вспышкам)
+  function combatOffscreen() {
+    if (!underCombat() || !cv || G._combatX == null) return false;
+    const sx = isoX(G._combatX, G._combatY) * G.cam.scale + G.cam.ox, sy = isoY(G._combatX, G._combatY) * G.cam.scale + G.cam.oy;
+    const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
+    return sx < 24 || sx > cw - 24 || sy < 24 || sy > ch - 24;
+  }
   function locateBase() {
     if (!G || !cv) return;
     let b = (G._attackBld && G.buildings.indexOf(G._attackBld) >= 0) ? G._attackBld : null;
@@ -81137,7 +81189,33 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     G.cam.oy = ch / 2 - (isoY(b.gx, b.gy) - TH) * G.cam.scale;
     clampCam(); sndF('tap');
   }
-  function onUnitKilled(victim, killerFac) { victim.hp = 0; if (killerFac != null) addXP(killerFac, 4); if (victim.fac !== killerFac && killerFac != null) addRel(victim.fac, killerFac, -4); }
+  function locateFight() {
+    if (!G || !cv || G._combatX == null) return;
+    const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
+    G.cam.ox = cw / 2 - isoX(G._combatX, G._combatY) * G.cam.scale;
+    G.cam.oy = ch / 2 - (isoY(G._combatX, G._combatY) - TH) * G.cam.scale;
+    clampCam(); sndF('tap');
+  }
+  function onUnitKilled(victim, killerFac) {
+    victim.hp = 0;
+    // #1a: видимый эффект гибели (крестик + облачко) на месте юнита
+    if (G) G.fx.push({ kind: 'death', x: victim.x, y: victim.y, t: 0, dur: 0.6 });
+    // звук гибели (троттлим, чтобы в свалке не трещало)
+    if (G && (G._deathSndT == null || G.time - G._deathSndT > 0.28)) { sndF(victim.fac === 0 ? 'wrong' : 'tap'); G._deathSndT = G.time; }
+    // #1b: считаем потери игрока → потом единый тост «−N · войско потеряно»
+    if (victim.fac === 0 && G) { G._lossBuf = (G._lossBuf || 0) + 1; markCombat(victim); vibF(18); }
+    if (killerFac != null) addXP(killerFac, 4);
+    if (victim.fac !== killerFac && killerFac != null) addRel(victim.fac, killerFac, -4);
+  }
+  // #1b: раз в ~1.2с показываем сводный тост о потерях (не спамим на каждую смерть)
+  function flushLosses() {
+    if (!G || !G._lossBuf) return;
+    if (G._lossToastT != null && G.time - G._lossToastT < 1.2) return;
+    const n = G._lossBuf; G._lossBuf = 0; G._lossToastT = G.time;
+    toastF(`${ic('shield', 15)}<span><b>−${n}</b> · войско потеряно</span>`, 1900);
+  }
+  // #1d: панель «Выбрано: N» не должна считать мёртвых — перерисовываем при изменении
+  function refreshPanel() { const el = root; if (!el) return; const pan = el.querySelector('#st-panel'); if (pan) pan.innerHTML = panelHTML(); }
   function onBldKilled(b, killerFac) {
     b.hp = 0; G.buildings = G.buildings.filter(x => x !== b);
     if (killerFac != null) addXP(killerFac, 12);
@@ -81283,7 +81361,19 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (w.def > 0.85 && ramp < 0.55) { if (myTH && Math.random() < 0.4) orderMoveGroup(army, myTH.gx + rnd(5) - 2, myTH.gy + rnd(5) - 2, false); return; }
     if (army.length >= pushAt && Math.random() < aggro) {
       const tgt = enemyTarget(f);
-      if (tgt) { if (tgt.gx != null) orderAttackBld(army, tgt); else orderAttackUnit(army, tgt); }
+      if (tgt) {
+        // #2: первая волна нарастает — в первые секунды после перемирия бот бросает в бой ЛИШЬ часть армии,
+        // растущую до полной за diff.wave секунд (остальные ждут дома). Новичок переживает первый натиск.
+        const sinceGrace = G.time - grace, wave = G.diff.wave || 45;
+        const commit = clamp(0.3 + 0.7 * (sinceGrace / wave), 0.3, 1);
+        let force = army;
+        if (commit < 0.999 && army.length > 2) {
+          const n = Math.max(2, Math.round(army.length * commit));
+          const tx = tgt.gx != null ? tgt.gx : tgt.x, ty = tgt.gy != null ? tgt.gy : tgt.y;
+          force = army.slice().sort((a, b) => dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty)).slice(0, n);
+        }
+        if (tgt.gx != null) orderAttackBld(force, tgt); else orderAttackUnit(force, tgt);
+      }
     }
   }
   function enemyTarget(f) {
@@ -81299,16 +81389,27 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   function doGather() {
     const f = facOf(0);
     if (G.busy || f.gatherCd > 0) return;
-    const y = gatherYield(0);
+    // #3: доход «Сбора» заметно щедрее, а первые сборы ещё богаче — чтобы армию реально было на что собрать
+    const base = gatherYield(0);
+    const gn = f._gathers || 0;
+    const boost = gn < 4 ? 2.2 : 1.5;          // первые 4 сбора — ×2.2, далее ×1.5
+    const kick = gn < 4 ? 10 : 4;              // плюс стартовый бонус золота
+    const y = {
+      gold: Math.round(base.gold * boost) + kick,
+      food: Math.round(base.food * boost) + Math.round(kick * 0.6),
+      wood: Math.round(base.wood * boost) + Math.round(kick * 0.6),
+      uran: base.uran || 0,
+    };
     G.busy = true;
     wtask({
       lang: mainLang(), type: 'mix', difficulty: clamp(1 + (G.diff.wt || 1), 1, 4),
       title: 'Сбор дани', reward: `+${y.gold} золота · +${y.food} еды · +${y.wood} дерева`,
       onDone: ok => {
         G.busy = false;
+        f._gathers = gn + 1;
         if (ok) { f.gold += y.gold; f.food += y.food; f.wood += y.wood; f.uran += y.uran || 0; addXP(0, 5); sndF('right'); toastF(`${COINIC}<span>+${y.gold} · ${foodSVG(14)}+${y.food} · ${woodSVG(14)}+${y.wood}${y.uran ? ' · ☢+' + y.uran : ''}</span>`); }
         else { f.gold += Math.round(y.gold * 0.3); f.food += Math.round(y.food * 0.3); f.wood += Math.round(y.wood * 0.3); f.uran += Math.round((y.uran || 0) * 0.3); toastF('<span>Казна пополнилась скудно</span>'); }
-        f.gatherCd = 5; renderChrome();
+        f.gatherCd = 4; renderChrome();
       },
     });
   }
@@ -81505,9 +81606,19 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (!G || !cv) { rafId = 0; return; }
     const dpr = window.devicePixelRatio || 1;
     const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
-    // ВАЖНО: при изменении размера только обновляем буфер и подгоняем камеру ОДИН раз (на старте).
-    // Никакого авто-клампа/рецентра — камера двигается только по воле игрока (#6).
-    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); if (!G.camInit) fitCamera(); }
+    // ВАЖНО: камера двигается только по воле игрока (#4). При изменении размера холста (панель
+    // снизу меняет высоту при выборе войск/зданий) НЕ дёргаем мир: привязываем камеру к той же
+    // точке мира в центре вьюпорта, чтобы картинка не «съезжала» и тап не промахивался.
+    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) {
+      if (G.camInit && G._vpW && G._vpH && (G._vpW !== cw || G._vpH !== ch)) {
+        const wc = { x: (G._vpW / 2 - G.cam.ox) / G.cam.scale, y: (G._vpH / 2 - G.cam.oy) / G.cam.scale };
+        cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+        G.cam.ox = cw / 2 - wc.x * G.cam.scale; G.cam.oy = ch / 2 - wc.y * G.cam.scale; clampCam();
+      } else {
+        cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); if (!G.camInit) fitCamera();
+      }
+    }
+    G._vpW = cw; G._vpH = ch;
     const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016; lastTs = ts;
     const paused = simPaused();
     if (!paused) simulate(dt);
@@ -81563,7 +81674,18 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = ms.def.id === 'nuke' ? '#4CE04C' : '#D9443B'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(3.5, 5); ctx.lineTo(-3.5, 5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#FFD23F'; ctx.beginPath(); ctx.arc(0, 6, 2.2, 0, 7); ctx.fill(); ctx.restore();
     }
     // взрывы
-    for (const fx of G.fx) { const p = fx.t / fx.dur, cx = isoX(fx.x, fx.y), cy = isoY(fx.x, fx.y), R = (fx.max || 2) * HW * (0.3 + p); ctx.fillStyle = (fx.nuke ? 'rgba(150,255,150,' : 'rgba(255,200,110,') + (0.5 * (1 - p)).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.7, R * 0.35, 0, 0, 7); ctx.fill(); ctx.strokeStyle = (fx.nuke ? 'rgba(120,255,120,' : 'rgba(255,150,40,') + (1 - p).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.5, 0, 0, 7); ctx.stroke(); }
+    for (const fx of G.fx) {
+      const p = clamp(fx.t / fx.dur, 0, 1), cx = isoX(fx.x, fx.y), cy = isoY(fx.x, fx.y);
+      if (fx.kind === 'death') {
+        // #1a: гибель юнита — серое облачко + красный крестик, тают
+        const a = 1 - p, r = 5 + p * 4, yy = cy - 6;
+        ctx.fillStyle = `rgba(120,120,128,${(a * 0.4).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx, yy, r * 0.9, 0, 7); ctx.fill();
+        ctx.strokeStyle = `rgba(214,45,45,${(a * 0.95).toFixed(2)})`; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx - r, yy - r); ctx.lineTo(cx + r, yy + r); ctx.moveTo(cx + r, yy - r); ctx.lineTo(cx - r, yy + r); ctx.stroke(); ctx.lineCap = 'butt';
+        continue;
+      }
+      const R = (fx.max || 2) * HW * (0.3 + p); ctx.fillStyle = (fx.nuke ? 'rgba(150,255,150,' : 'rgba(255,200,110,') + (0.5 * (1 - p)).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.7, R * 0.35, 0, 0, 7); ctx.fill(); ctx.strokeStyle = (fx.nuke ? 'rgba(120,255,120,' : 'rgba(255,150,40,') + (1 - p).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.5, 0, 0, 7); ctx.stroke();
+    }
     // режим стройки — призрак
     if (G.placing && G._ghost) drawGhost(G._ghost.x, G._ghost.y);
     ctx.restore();
@@ -81777,7 +81899,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     else if (k === 'tank') { ctx.fillStyle = '#3B3F44'; ctx.fillRect(x - 10, y - 4, 20, 4); ctx.fillStyle = darken(col, .15); ctx.fillRect(x - 9, y - 9, 18, 6); ctx.fillStyle = darken(col, .35); ctx.fillRect(x - 5, y - 14, 10, 6); ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 3, y - 11); ctx.lineTo(x + 13, y - 12); ctx.stroke(); }
     else if (k === 'mech') { ctx.strokeStyle = darken(col, .25); ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 5, y - 9); ctx.moveTo(x + 4, y); ctx.lineTo(x + 5, y - 9); ctx.stroke(); ctx.fillStyle = col; ctx.fillRect(x - 6, y - 19, 12, 11); ctx.fillStyle = '#9FE0FF'; ctx.fillRect(x - 3, y - 16, 6, 3); ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 6, y - 16); ctx.lineTo(x + 13, y - 17); ctx.stroke(); }
     else { figure(x, y, col); if (k === 'rng') { ctx.strokeStyle = '#6E4B2E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x + 5, y - 10, 5, -1.1, 1.1); ctx.stroke(); } else { ctx.strokeStyle = '#DDD'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 4, y - 15); ctx.lineTo(x + 7, y - 6); ctx.stroke(); } }
-    if (u.hitFx > 0) { ctx.fillStyle = 'rgba(255,70,60,.5)'; ctx.beginPath(); ctx.arc(x, y - 8, 9, 0, 7); ctx.fill(); }
+    if (u.hitFx > 0) {
+      ctx.fillStyle = 'rgba(255,70,60,.5)'; ctx.beginPath(); ctx.arc(x, y - 8, 9, 0, 7); ctx.fill();
+      // #1c: наш юнит под уроном — пульсирующее жёлтое кольцо, чтобы заметить бой
+      if (u.fac === 0) { const ph = 0.5 + 0.5 * Math.sin(G.time * 12); ctx.strokeStyle = `rgba(255,210,60,${(0.5 + 0.4 * ph).toFixed(2)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 11 + 3 * ph, 5 + 1.5 * ph, 0, 0, 7); ctx.stroke(); }
+    }
     if (u.hp < u.maxHp) hpBar(x, y - 20, u.hp / u.maxHp, 16);
   }
   function figure(x, y, col) {
@@ -81835,7 +81961,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     let best = null, bestDepth = -1;
     for (const b of G.buildings) {
       const bx = isoX(b.gx, b.gy) * G.cam.scale + G.cam.ox, by = isoY(b.gx, b.gy) * G.cam.scale + G.cam.oy;
-      const halfW = (HW + 6) * G.cam.scale, up = TH * 2.7 * G.cam.scale, down = (HH + 7) * G.cam.scale;
+      const halfW = (HW + 11) * G.cam.scale, up = TH * 2.9 * G.cam.scale, down = (HH + 11) * G.cam.scale;
       if (sx >= bx - halfW && sx <= bx + halfW && sy >= by - up && sy <= by + down) { const depth = b.gx + b.gy; if (depth > bestDepth) { bestDepth = depth; best = b; } }
     }
     return best;
@@ -81915,6 +82041,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     el.onclick = onGameClick;
     if (!escHandler) { escHandler = e => { if (!G || !cv || e.key !== 'Escape') return; if (G.placing) { G.placing = null; G._ghost = null; G.placeSet = null; } else if (G.launch) { G.launch = null; } else { clearSel(); } renderChrome(); }; try { document.addEventListener('keydown', escHandler); } catch (e) { /* */ } }
     renderChrome();
+    // #6: разовое вступление — цель партии и подсказка про экономику
+    setTimeout(() => { if (G && !G.over) toastF(`${ic('castle', 16)}<span><b>Цель:</b> снеси Ратушу врага (метка ВРАГ над базой), свою сбереги. Строй <b>Шахту</b> на золотой жиле — это путь к сильной армии.</span>`, 6000); }, 500);
     lastTs = 0; if (!rafId) rafId = requestAnimationFrame(loop);
   }
 
@@ -81924,6 +82052,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (act === 'zout') return zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 0.8);
     if (act === 'zfit') { G.camInit = false; return fitCamera(); }
     if (act === 'locate') return locateBase();
+    if (act === 'locateFight') return locateFight();
     if (act === 'quit') return confirmQuit();
     if (act === 'help') return renderHelp();
     if (act === 'diplo') return renderDiplomacy();
@@ -81947,23 +82076,27 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const f = facOf(0);
     const dk = dayDarkness();
     const showU = f.uran > 0 || f.era >= 4 || bldsOf(0).some(b => b.id === 'uranmine');
+    // #5: подписи-подсказки, чтобы не путать ресурсы, армию и предел населения
+    const popTitle = `Население: воинов ${popUsed(0)} из предела ${popCap(0)} (строй Дома, чтобы поднять предел)`;
     head.innerHTML = `<div class="st-res">
-      <span class="st-r">${COINIC}<b>${f.gold}</b></span><span class="st-r">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r">${woodSVG(15)}<b>${f.wood}</b></span>
-      ${showU ? `<span class="st-r uran">☢<b>${f.uran}</b></span>` : ''}
-      <span class="st-r">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
-      <div class="st-time">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
+      <span class="st-r" title="Золото">${COINIC}<b>${f.gold}</b></span><span class="st-r" title="Еда">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r" title="Древесина">${woodSVG(15)}<b>${f.wood}</b></span>
+      ${showU ? `<span class="st-r uran" title="Уран">☢<b>${f.uran}</b></span>` : ''}
+      <span class="st-r pop" title="${esc(popTitle)}">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
+      <div class="st-time" title="Год и эпоха">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
       <div class="st-top-b"><button class="st-ib ${G.paused ? 'on' : ''}" data-act="pause" aria-label="Пауза">${G.paused ? playSVG(18) : pauseSVG(18)}</button><button class="st-ib" data-act="diplo">${ic('flag', 18)}</button><button class="st-ib" data-act="help">${ic('book', 18)}</button><button class="st-ib" data-act="quit">${ic('x', 18)}</button></div>`;
     const leg = root.querySelector('#st-legend');
-    if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg"><i style="background:${x.color}"></i>${esc(x.isPlayer ? 'Ты' : x.name)} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
+    // #5: в легенде явно — здания (⌂) и воины (⚔), с подсказкой при наведении
+    if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg" title="${esc((x.isPlayer ? 'Ты' : x.name))}: зданий ${bldsOf(x.id).length}, воинов ${unitsOf(x.id).length}"><i style="background:${x.color}"></i>${esc(x.isPlayer ? 'Ты' : x.name)} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${ic('sword', 10)}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
   }
 
   function updateBanner() {
     const ban = root && root.querySelector('#st-banner'); if (!ban) return;
     const grace = G.diff.grace || 0;
     if (underAttack()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('flame', 16)} <b>⚠ НА БАЗУ НАПАЛИ!</b></span><button class="st-ban-x" data-act="locate">${ic('target', 15)} К базе</button>`; }
+    else if (combatOffscreen()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('sword', 16)} <b>⚔ Бой! твои войска гибнут</b></span><button class="st-ban-x" data-act="locateFight">${ic('target', 15)} К бою</button>`; }
     else if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${bMenuIcon(G.placing, 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
     else if (G.launch) { const m = missDef(G.launch.mid); ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} Наведение: <b>${esc(m.name)}</b> — тапни цель</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
-    else if (G.time < grace) { const left = Math.max(0, Math.ceil(grace - G.time)); ban.className = 'st-banner on peace'; ban.innerHTML = `<span>${ic('shield', 15)} Мирное время: <b>${left}с</b> — осваивайся и стройся, враги пока не нападут</span>`; }
+    else if (G.time < grace) { const left = Math.max(0, Math.ceil(grace - G.time)); ban.className = 'st-banner on peace'; ban.innerHTML = `<span>${ic('shield', 15)} Мир: <b>${left}с</b> · цель — снести Ратушу врага (метка ВРАГ), свою сберечь. Шахта на золотой жиле = сильная экономика</span>`; }
     else { ban.className = 'st-banner'; ban.innerHTML = ''; }
   }
   function renderChrome() {

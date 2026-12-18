@@ -109,16 +109,18 @@
   /* ---------- СЛОЖНОСТЬ ----------
      eraCap — до какой эпохи доходят боты. */
   const DIFFS = {
-    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180, graceEco: 0.30, graceBld: 4, graceArmy: 4, postBld: 14, postArmy: 20 },
-    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135, graceEco: 0.40, graceBld: 5, graceArmy: 5, postBld: 18, postArmy: 26 },
-    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105, graceEco: 0.55, graceBld: 6, graceArmy: 6, postBld: 22, postArmy: 32 },
-    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85,  graceEco: 0.70, graceBld: 7, graceArmy: 8, postBld: 26, postArmy: 40 },
+    easy:   { id: 'easy',   name: 'Лёгкая',       eco: 0.42, think: 6.5, coin: 1.0, star: 0.0, wt: 1, eraCap: 2, grace: 210, ramp: 210, eraGate: 180, graceEco: 0.30, graceBld: 4, graceArmy: 2, postBld: 14, postArmy: 20, wave: 55 },
+    medium: { id: 'medium', name: 'Средняя',      eco: 0.68, think: 5.0, coin: 1.4, star: 0.6, wt: 2, eraCap: 3, grace: 160, ramp: 180, eraGate: 135, graceEco: 0.40, graceBld: 5, graceArmy: 3, postBld: 18, postArmy: 26, wave: 45 },
+    hard:   { id: 'hard',   name: 'Сложная',      eco: 0.95, think: 3.6, coin: 1.9, star: 1.1, wt: 2, eraCap: 4, grace: 115, ramp: 150, eraGate: 105, graceEco: 0.55, graceBld: 6, graceArmy: 6, postBld: 22, postArmy: 32, wave: 35 },
+    insane: { id: 'insane', name: 'Очень сложная', eco: 1.25, think: 2.6, coin: 2.6, star: 1.7, wt: 3, eraCap: 4, grace: 85,  ramp: 120, eraGate: 85,  graceEco: 0.70, graceBld: 7, graceArmy: 8, postBld: 26, postArmy: 40, wave: 28 },
   };
   // grace — секунд мирного старта (боты не нападают); ramp — за сколько секунд агрессия/экономика выходят на максимум;
   // eraGate — минимум секунд на каждую эпоху у ботов (не дают им уйти в будущее слишком быстро).
   // graceEco — доля обычного дохода бота во время перемирия (чтобы не копил армию впрок);
   // graceBld/graceArmy — потолок зданий/войск у бота в перемирие (соизмеримо с игроком);
-  // postBld/postArmy — куда растут эти потолки ПОСЛЕ перемирия (плавно за ramp секунд).
+  // postBld/postArmy — куда растут эти потолки ПОСЛЕ перемирия (плавно за ramp секунд);
+  // wave — за сколько секунд ПОСЛЕ перемирия первая атака бота нарастает от части армии до полной
+  //        (чтобы новичок пережил первую волну, а не получил полный стек в t=0).
 
   const BIOMES = [
     { id: 'meadow', name: 'Луга',    base: 'grass',  forestMul: 1.0, goldMul: 1.0 },

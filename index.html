@@ -6130,10 +6130,12 @@ ACHS.push(
   const START = { gold: 140, food: 110, wood: 70, uran: 0 };
 
   /* ---------- КАРТЫ ---------- */
+  // Карты крупнее (≈ вдвое по каждой стороне) и с ОРГАНИЧНЫМ, неровным контуром суши
+  // (береговая линия/материк новой формы каждую игру), окаймлённым горами — см. genGrid.
   const SIZES = {
-    small:  { id: 'small',  name: 'Малая',   w: 20, h: 20, maxOpp: 2, par: 360, coin: 80,  forest: 0.18, mtn: 0.05, gold: 4,  uran: 2, biomes: false },
-    medium: { id: 'medium', name: 'Средняя', w: 28, h: 28, maxOpp: 3, par: 560, coin: 120, forest: 0.20, mtn: 0.06, gold: 6,  uran: 3, biomes: false },
-    large:  { id: 'large',  name: 'Большая', w: 38, h: 38, maxOpp: 5, par: 840, coin: 180, forest: 0.22, mtn: 0.09, gold: 10, uran: 5, biomes: true },
+    small:  { id: 'small',  name: 'Малая',   w: 40, h: 40, maxOpp: 2, par: 540,  coin: 90,  forest: 0.17, mtn: 0.045, gold: 6,  uran: 3, biomes: false },
+    medium: { id: 'medium', name: 'Средняя', w: 56, h: 56, maxOpp: 3, par: 820,  coin: 140, forest: 0.18, mtn: 0.055, gold: 9,  uran: 4, biomes: false },
+    large:  { id: 'large',  name: 'Большая', w: 72, h: 72, maxOpp: 5, par: 1180, coin: 210, forest: 0.20, mtn: 0.075, gold: 14, uran: 7, biomes: true },
   };
 
   /* ---------- СЛОЖНОСТЬ ----------
@@ -80682,6 +80684,24 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   /* ------------------------------------------------------------------ */
   /*  ПРОЦЕДУРНАЯ ГЕНЕРАЦИЯ КАРТЫ                                         */
   /* ------------------------------------------------------------------ */
+  // #5: органический контур материка — маска суши (1=суша, 0=за краем → горы).
+  // Эллипс со случайной «волной» по углу + случайная лопасть-полуостров → каждый раз новая форма.
+  function landMask(w, h) {
+    const cx = (w - 1) / 2, cy = (h - 1) / 2, rx = w * 0.46, ry = h * 0.46;
+    const sa = Math.random() * 6.283, sb = Math.random() * 6.283, sc = Math.random() * 6.283;
+    const a1 = 0.14 + Math.random() * 0.12, a2 = 0.09 + Math.random() * 0.09, a3 = 0.05 + Math.random() * 0.07;
+    const lAng = Math.random() * 6.283, lD = Math.min(w, h) * (0.18 + Math.random() * 0.12);
+    const lcx = cx + Math.cos(lAng) * lD, lcy = cy + Math.sin(lAng) * lD, lr = Math.min(w, h) * (0.2 + Math.random() * 0.1);
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / ry, ang = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+      const wob = 1 + a1 * Math.sin(ang * 3 + sa) + a2 * Math.sin(ang * 5 + sb) + a3 * Math.sin(ang * 2 - sc);
+      let land = d < 0.96 * wob;
+      if (!land) { const ld = Math.hypot(x - lcx, y - lcy) / lr; if (ld < 1) land = true; }
+      m[y * w + x] = land ? 1 : 0;
+    }
+    return m;
+  }
   function genGrid(size, nFac) {
     const w = size.w, h = size.h;
     const tiles = [];
@@ -80695,7 +80715,10 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       for (let s = 0; s < ns; s++) seeds.push({ x: rnd(w), y: rnd(h), b: BIOMES[rnd(BIOMES.length)] });
       for (const t of tiles) { let best = seeds[0], bd = 1e9; for (const sd of seeds) { const d = (t.x - sd.x) ** 2 + (t.y - sd.y) ** 2; if (d < bd) { bd = d; best = sd; } } t.biome = best.b; t.base = best.b.base; t.terrain = best.b.base; }
     }
-    const nRiv = Math.max(1, Math.round((w + h) / 22));
+    // #5: применяем маску суши — всё за контуром становится горами («край света»), повторяющим неровный берег
+    const mask = landMask(w, h);
+    for (const t of tiles) if (!mask[t.y * w + t.x]) { t.terrain = 'mountain'; t.base = t.base || 'grass'; }
+    const nRiv = Math.max(1, Math.round((w + h) / 26));
     for (let r = 0; r < nRiv; r++) carveRiver(tiles, w, h, at);
     const N = w * h;
     growBlobs(tiles, at, nbrs, 'mountain', Math.max(2, Math.round(N * (size.mtn || 0.05) / 6)), 0.5, () => true);
@@ -80709,9 +80732,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     let urans = size.uran || 3;
     for (let i = 0; i < cand.length && urans > 0; i++) { if (!cand[i].gold) { cand[i].uran = true; urans--; } }
 
-    // КОЛЬЦО ГОР по краю — «край света», рамка карты (непроходима)
-    const bw = size.biomes ? 2 : 1;
-    for (const t of tiles) if (t.x < bw || t.y < bw || t.x >= w - bw || t.y >= h - bw) { t.terrain = 'mountain'; t.trees = 0; t.gold = false; t.uran = false; }
+    // жёсткая кромка по самому краю (на случай, если волна берега коснулась рамки) — «край света» непроходим
+    for (const t of tiles) if (t.x < 1 || t.y < 1 || t.x >= w - 1 || t.y >= h - 1) { t.terrain = 'mountain'; t.trees = 0; t.gold = false; t.uran = false; }
 
     const comp = largestLand(tiles, at, nbrs);
     // базы: подальше от стен и на открытом месте
@@ -81502,17 +81524,20 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (!canPay(f, m.cost)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
     pay(f, m.cost); silo.q.push({ missile: m, t: m.build }); sndF('tap'); renderSilo(silo);
   }
-  function startLaunch(silo, mid) { if (!(silo.ready || []).includes(mid)) return; G.launch = { silo, mid }; closeSub(); toastF('<span>Укажи цель на карте — тапни точку</span>'); renderChrome(); }
+  function startLaunch(silo, mid) { if (!(silo.ready || []).includes(mid)) return; G.launch = { silo, mid }; closeSub(); toastF('<span>Наведение: тапни — навести прицел (карту можно двигать), <b>двойной тап</b> — пуск</span>', 4200); renderChrome(); }
   function fireMissile(gx, gy) {
     const silo = G.launch.silo, m = missDef(G.launch.mid);
     const i = (silo.ready || []).indexOf(G.launch.mid); if (i >= 0) silo.ready.splice(i, 1);
     const dur = Math.max(1.0, dist(silo.gx, silo.gy, gx, gy) / (m.speed || 8));
     G.missiles.push({ fac: silo.fac, def: m, sx: silo.gx, sy: silo.gy, tx: gx, ty: gy, x: silo.gx, y: silo.gy, t: 0, dur });
+    G.fx.push({ kind: 'launch', x: silo.gx, y: silo.gy, t: 0, dur: 0.6, seed: Math.random() * 6.283 });  // дымок старта
     G.launch = null; sndF('tap'); vibF(15); renderChrome();
   }
   function explodeMissile(ms) {
-    const d = ms.def; G.fx.push({ x: ms.tx, y: ms.ty, t: 0, dur: 0.85, max: d.radius, nuke: d.id === 'nuke' });
-    sndF('win'); vibF(25);
+    const d = ms.def;
+    const dur = d.id === 'nuke' ? 1.7 : d.id === 'ballistic' ? 1.0 : 0.8;
+    G.fx.push({ kind: 'boom', x: ms.tx, y: ms.ty, t: 0, dur, max: d.radius, mid: d.id, nuke: d.id === 'nuke', seed: Math.random() * 6.283 });
+    sndF('win'); vibF(d.id === 'nuke' ? [40, 30, 60, 30, 90] : 25);
     for (const u of G.units) { if (u.fac === ms.fac || allied(ms.fac, u.fac)) continue; const dd = dist(u.x, u.y, ms.tx, ms.ty); if (dd <= d.radius) { u.hp -= d.dmg * (1 - dd / d.radius * 0.55); u.hitFx = 0.3; if (u.hp <= 0) onUnitKilled(u, ms.fac); } }
     for (const b of G.buildings.slice()) { if (b.fac === ms.fac || allied(ms.fac, b.fac)) continue; const dd = dist(b.gx, b.gy, ms.tx, ms.ty); if (dd <= d.radius) { b.hp -= d.dmg * (1 - dd / d.radius * 0.5); if (b.fac === 0) warnAttack(b); if (b.hp <= 0) onBldKilled(b, ms.fac); } }
     G.units = G.units.filter(u => u.hp > 0);
@@ -81557,7 +81582,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
     const b = mapBounds(); const W = b.maxX - b.minX, H = b.maxY - b.minY;
     const fit = Math.min(cw / W, ch / H) * 0.98;
-    G.cam.fit = fit; G.cam.scale = clamp(G.cam.scale || fit, fit, fit * 4.5); G.cam._b = b;
+    G.cam.fit = fit; G.cam.scale = clamp(G.cam.scale || fit, fit, Math.max(fit * 4.5, 2.6)); G.cam._b = b;
     if (!G.camInit) { G.cam.scale = fit; G.cam.ox = (cw - W * fit) / 2 - b.minX * fit; G.cam.oy = (ch - H * fit) / 2 - b.minY * fit; G.camInit = true; }
     clampCam();
   }
@@ -81665,15 +81690,20 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     for (const u of G.units) draws.push({ d: u.x + u.y + 0.5, f: () => drawUnit(u) });
     draws.sort((a, b) => a.d - b.d);
     for (const o of draws) o.f();
-    // ракеты в полёте
+    // #4: ракеты в полёте — у каждого типа свой силуэт, дуга и дымный след
     for (const ms of G.missiles) {
-      const p = clamp(ms.t / ms.dur, 0, 1); const cx = isoX(ms.x, ms.y), cy = isoY(ms.x, ms.y) - Math.sin(p * Math.PI) * 46 - 6;
+      const p = clamp(ms.t / ms.dur, 0, 1), d = ms.def, isNuke = d.id === 'nuke';
+      const arcH = d.id === 'ballistic' ? 72 : isNuke ? 60 : d.id === 'cruise' ? 30 : 42;
+      const curX = isoX(ms.x, ms.y), curY = isoY(ms.x, ms.y) - Math.sin(p * Math.PI) * arcH - 6;
       const txx = isoX(ms.tx, ms.ty), tyy = isoY(ms.tx, ms.ty);
-      ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(txx, tyy); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(txx, tyy, 4, 2, 0, 0, 7); ctx.fill();
-      ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = ms.def.id === 'nuke' ? '#4CE04C' : '#D9443B'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(3.5, 5); ctx.lineTo(-3.5, 5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#FFD23F'; ctx.beginPath(); ctx.arc(0, 6, 2.2, 0, 7); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = isNuke ? 'rgba(120,255,120,.45)' : 'rgba(255,255,255,.28)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(curX, curY); ctx.lineTo(txx, tyy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(txx, tyy, 5, 2.5, 0, 0, 7); ctx.fill();
+      const trail = isNuke ? '160,230,160' : d.id === 'cruise' ? '210,220,235' : d.id === 'ballistic' ? '255,210,150' : '230,210,200';
+      for (let s = 1; s <= 7; s++) { const pp = p - s * 0.035; if (pp <= 0) break; const sx = isoX(ms.sx + (ms.tx - ms.sx) * pp, ms.sy + (ms.ty - ms.sy) * pp), sy = isoY(ms.sx + (ms.tx - ms.sx) * pp, ms.sy + (ms.ty - ms.sy) * pp) - Math.sin(pp * Math.PI) * arcH - 6; ctx.fillStyle = `rgba(${trail},${(0.4 * (1 - s / 7)).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx, sy, (isNuke ? 3.6 : 2.6) * (1 - s / 9), 0, 7); ctx.fill(); }
+      const ang = Math.atan2(tyy - curY, txx - curX);
+      ctx.save(); ctx.translate(curX, curY); ctx.rotate(ang + Math.PI / 2); drawMissileBody(d); ctx.restore();
     }
-    // взрывы
+    // #4: взрывы — огненный шар + ударная волна + дым/обломки; ядерная — гриб и столб
     for (const fx of G.fx) {
       const p = clamp(fx.t / fx.dur, 0, 1), cx = isoX(fx.x, fx.y), cy = isoY(fx.x, fx.y);
       if (fx.kind === 'death') {
@@ -81684,7 +81714,36 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
         ctx.beginPath(); ctx.moveTo(cx - r, yy - r); ctx.lineTo(cx + r, yy + r); ctx.moveTo(cx + r, yy - r); ctx.lineTo(cx - r, yy + r); ctx.stroke(); ctx.lineCap = 'butt';
         continue;
       }
-      const R = (fx.max || 2) * HW * (0.3 + p); ctx.fillStyle = (fx.nuke ? 'rgba(150,255,150,' : 'rgba(255,200,110,') + (0.5 * (1 - p)).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.7, R * 0.35, 0, 0, 7); ctx.fill(); ctx.strokeStyle = (fx.nuke ? 'rgba(120,255,120,' : 'rgba(255,150,40,') + (1 - p).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.5, 0, 0, 7); ctx.stroke();
+      if (fx.kind === 'launch') {
+        for (let i = 0; i < 4; i++) { const a = i * 1.57 + (fx.seed || 0); const dd = 6 + p * 11; ctx.fillStyle = `rgba(205,205,210,${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * dd, cy + Math.sin(a) * dd * 0.5 + 2, (1 - p) * 4 + 1, 0, 7); ctx.fill(); }
+        continue;
+      }
+      // boom
+      const R = (fx.max || 2) * HW, nuke = fx.nuke, seed = fx.seed || 0;
+      const ringP = clamp(p * 1.3, 0, 1);
+      ctx.strokeStyle = (nuke ? 'rgba(180,255,180,' : 'rgba(255,180,90,') + ((1 - ringP) * 0.8).toFixed(2) + ')'; ctx.lineWidth = (nuke ? 4 : 3) * (1 - ringP * 0.6); ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.3 + ringP * 1.1), R * (0.3 + ringP * 1.1) * 0.5, 0, 0, 7); ctx.stroke();
+      if (p < 0.35) { const fp = p / 0.35; ctx.fillStyle = (nuke ? 'rgba(225,255,215,' : 'rgba(255,245,210,') + ((1 - fp) * 0.9).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.5 + fp * 0.5), R * (0.5 + fp * 0.5) * 0.55, 0, 0, 7); ctx.fill(); }
+      if (nuke) {
+        const stemH = R * 1.8 * clamp(p * 1.4, 0, 1);
+        ctx.fillStyle = `rgba(255,160,60,${((1 - p) * 0.72).toFixed(2)})`; ctx.fillRect(cx - R * 0.18, cy - stemH, R * 0.36, stemH);
+        const capY = cy - stemH, capR = R * (0.4 + p * 0.85);
+        ctx.fillStyle = `rgba(${Math.round(255 - p * 120)},${Math.round(180 + p * 40)},${Math.round(90 + p * 60)},${((1 - p) * 0.85).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY, capR, capR * 0.6, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(130,225,130,${((1 - p) * 0.4).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY - capR * 0.2, capR * 0.7, capR * 0.4, 0, 0, 7); ctx.fill();
+      } else {
+        const fb = R * (0.3 + p * 0.75); const grad = ctx.createRadialGradient(cx, cy - fb * 0.3, 1, cx, cy, fb);
+        grad.addColorStop(0, `rgba(255,250,210,${(1 - p).toFixed(2)})`); grad.addColorStop(0.42, `rgba(255,170,60,${((1 - p) * 0.9).toFixed(2)})`); grad.addColorStop(1, 'rgba(170,60,20,0)');
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(cx, cy - fb * 0.2, fb, fb * 0.7, 0, 0, 7); ctx.fill();
+      }
+      const n = nuke ? 10 : 7;
+      for (let i = 0; i < n; i++) { const a = seed + i * (6.283 / n), dd = R * (0.2 + p * 1.0); const sx = cx + Math.cos(a) * dd, sy = cy + Math.sin(a) * dd * 0.5 - p * R * 0.2, sr = (nuke ? 5 : 3.5) * (1 - p) + 1; ctx.fillStyle = `rgba(${nuke ? '90,110,90' : '92,82,76'},${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill(); }
+      if (p < 0.5) { for (let i = 0; i < n; i++) { const a = seed * 1.7 + i * (6.283 / n), dd = R * (0.3 + p * 1.5); const sx = cx + Math.cos(a) * dd, sy = cy + Math.sin(a) * dd * 0.5; ctx.strokeStyle = `rgba(255,200,90,${(0.5 - p).toFixed(2)})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * 3, sy + Math.sin(a) * 1.5); ctx.stroke(); } }
+    }
+    // #6: прицел наведения ракеты (камеру во время наведения можно двигать)
+    if (G.launch && G.launch.aim) {
+      const ax = isoX(G.launch.aim.x, G.launch.aim.y), ay = isoY(G.launch.aim.x, G.launch.aim.y), m = missDef(G.launch.mid), rad = (m ? m.radius : 2) * HW, ph = 0.5 + 0.5 * Math.sin((ts || 0) / 160);
+      ctx.strokeStyle = `rgba(233,60,63,${(0.6 + 0.3 * ph).toFixed(2)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(ax, ay, rad, rad * 0.5, 0, 0, 7); ctx.stroke();
+      ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(ax, ay, rad * 0.5, rad * 0.25, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(ax - 11, ay); ctx.lineTo(ax + 11, ay); ctx.moveTo(ax, ay - 6); ctx.lineTo(ax, ay + 6); ctx.stroke();
     }
     // режим стройки — призрак
     if (G.placing && G._ghost) drawGhost(G._ghost.x, G._ghost.y);
@@ -81791,11 +81850,125 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   function drawGold(cx, cy) { ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 4, 0, 0, 7); ctx.fill(); ctx.fillStyle = TER.gold || '#FFD23F'; ctx.strokeStyle = '#C98600'; ctx.lineWidth = 1; for (const o of [[-3, 0], [3, 1], [0, -3]]) { ctx.beginPath(); ctx.arc(cx + o[0], cy - 2 + o[1], 3, 0, 7); ctx.fill(); ctx.stroke(); } }
 
-  /* ---- здания (детальные изо-спрайты) ---- */
+  /* ---- ЗДАНИЯ: красивые детальные изо-спрайты. Палитра и архитектура зависят от РАСЫ,
+         а рост/детализация — от ЭПОХИ фракции (чем дальше эпоха, тем выше/наряднее здание). ---- */
+  const BPAL = {
+    egypt:   { wall: '#DCBE78', roof: '#D7A63E', stone: '#CBB488', trim: '#8A5A2E', shape: 'pyramid', rH: 0.95, tS: 0.08 },  // песчаник, пирамидальные кровли
+    rome:    { wall: '#ECE4D0', roof: '#C0402F', stone: '#E2DAC6', trim: '#B0231B', shape: 'hip',     rH: 0.95, tS: 0.30, columns: 1 }, // мрамор + колонны, черепичные крыши
+    vikings: { wall: '#8A5A2E', roof: '#4E8734', stone: '#73492A', trim: '#301F11', shape: 'gable',   rH: 1.35, tS: 0.05 },  // дерево + дерновые двускатные крыши
+    aztec:   { wall: '#9B885F', roof: '#249C66', stone: '#8A7752', trim: '#4A3B2A', shape: 'step',     rH: 0.85, tS: 0.5 },   // каменные ступенчатые пирамиды
+    mongols: { wall: '#E4D8BE', roof: '#C9742E', stone: '#CBB98F', trim: '#6E5230', shape: 'dome',     rH: 1.1,  tS: 0.3 },   // юрты/шатры с куполами
+    japan:   { wall: '#F0EADF', roof: '#3C4A58', stone: '#E6DFD2', trim: '#D64763', shape: 'pagoda',   rH: 0.75, tS: 0.2 },   // пагоды с изогнутыми карнизами
+  };
+  function bPal(rid) { return BPAL[rid] || { wall: '#E0D4B8', roof: '#C4503C', stone: '#CBBE9E', trim: '#6E4B2E', shape: 'hip', rH: 0.95, tS: 0.28 }; }
+  function shades(hex) { return { t: mix(hex, '#ffffff', 0.2), l: hex, r: darken(hex, 0.24) }; }
+  // крыша-шатёр (вальмовая; при малом tS — пирамидальная)
+  function roofHip(cx, topY, dx, h, tS, R) {
+    const dy = dx * 0.5;
+    const eN = [cx, topY - dy], eE = [cx + dx, topY], eS = [cx, topY + dy], eW = [cx - dx, topY];
+    const ty = topY - h, rx = dx * tS, ry = dy * tS;
+    const rN = [cx, ty - ry], rE = [cx + rx, ty], rS = [cx, ty + ry], rW = [cx - rx, ty];
+    ctx.fillStyle = R.r; poly([eN, eW, rW, rN]);
+    ctx.fillStyle = R.l; poly([eN, eE, rE, rN]);
+    ctx.fillStyle = R.t; poly([rN, rE, rS, rW]);
+    ctx.fillStyle = R.l; poly([eW, eS, rS, rW]);
+    ctx.fillStyle = R.r; poly([eS, eE, rE, rS]);
+    ctx.strokeStyle = 'rgba(28,22,38,.4)'; ctx.lineWidth = 1; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(eW[0], eW[1]); ctx.lineTo(eS[0], eS[1]); ctx.lineTo(eE[0], eE[1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(eS[0], eS[1]); ctx.lineTo(rS[0], rS[1]); ctx.stroke();
+    return { ty, rN, rE, rS, rW };
+  }
+  // двускатная крыша (конёк по оси N-S) — для длинных домов викингов
+  function roofGable(cx, topY, dx, h, R) {
+    const dy = dx * 0.5;
+    const eN = [cx, topY - dy], eE = [cx + dx, topY], eS = [cx, topY + dy], eW = [cx - dx, topY];
+    const rN = [cx, topY - dy - h], rS = [cx, topY + dy - h];
+    ctx.fillStyle = R.r; poly([rN, eN, eE, eS, rS]);
+    ctx.fillStyle = R.l; poly([rN, eN, eW, eS, rS]);
+    ctx.strokeStyle = 'rgba(0,0,0,.32)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(rN[0], rN[1]); ctx.lineTo(rS[0], rS[1]); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(rN[0], rN[1] + 1.2); ctx.lineTo(rS[0], rS[1] + 1.2); ctx.stroke();
+    return { ty: topY - h, rN, rS };
+  }
+  // купол (юрты монголов, академия)
+  function roofDome(cx, topY, dx, h, R) {
+    const dy = dx * 0.5;
+    ctx.fillStyle = R.r; ctx.beginPath(); ctx.ellipse(cx, topY, dx, dy, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = R.l; ctx.beginPath(); ctx.moveTo(cx - dx, topY); ctx.bezierCurveTo(cx - dx, topY - h * 1.35, cx + dx, topY - h * 1.35, cx + dx, topY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = R.t; ctx.beginPath(); ctx.moveTo(cx - dx * 0.55, topY - dy * 0.1); ctx.bezierCurveTo(cx - dx * 0.65, topY - h, cx + dx * 0.1, topY - h * 1.12, cx + dx * 0.18, topY - h * 0.9); ctx.bezierCurveTo(cx - dx * 0.1, topY - h * 0.7, cx - dx * 0.35, topY - dy * 0.2, cx - dx * 0.55, topY - dy * 0.1); ctx.fill();
+    ctx.strokeStyle = 'rgba(28,22,38,.4)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - dx, topY); ctx.bezierCurveTo(cx - dx, topY - h * 1.35, cx + dx, topY - h * 1.35, cx + dx, topY); ctx.stroke();
+    return { ty: topY - h };
+  }
+  // пагода (Япония): несколько ярусов широких изогнутых крыш
+  function roofPagoda(cx, topY, dx, h, R, n) {
+    n = n || 2; let y = topY, w = dx * 1.12, ty = y;
+    for (let i = 0; i < n; i++) {
+      roofHip(cx, y, w, h * 0.55, 0.26, R);
+      ctx.strokeStyle = R.r; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - w, y); ctx.lineTo(cx - w - 2.6, y - 2.6); ctx.moveTo(cx + w, y); ctx.lineTo(cx + w + 2.6, y - 2.6); ctx.stroke(); ctx.lineCap = 'butt';
+      ty = y - h * 0.55; y -= h * 0.5; w *= 0.72;
+    }
+    return { ty };
+  }
+  // выбор крыши по стилю расы
+  function addRoof(P, RS, cx, topY, dx, hPx) {
+    if (P.shape === 'pyramid') return roofHip(cx, topY, dx, hPx, 0.08, RS);
+    if (P.shape === 'gable') return roofGable(cx, topY, dx, hPx, RS);
+    if (P.shape === 'dome') return roofDome(cx, topY, dx, hPx, RS);
+    if (P.shape === 'pagoda') return roofPagoda(cx, topY, dx, hPx, RS, 2);
+    if (P.shape === 'step') { const r = roofHip(cx, topY, dx, hPx, 0.5, RS); const SS = shades(P.stone); isoBox(cx, r.ty, dx * 0.42, hPx * 0.45, SS.t, SS.l, SS.r); return r; }
+    return roofHip(cx, topY, dx, hPx, P.tS, RS);
+  }
+  // окна (светящиеся) по видимой грани коробки: side 'L' (W→S) или 'R' (S→E)
+  function faceGrid(cx, cy, dx, h, side, rows, cols, col) {
+    const dy = dx * 0.5;
+    const O = side === 'L' ? { ox: cx - dx, oy: cy, ux: dx, uy: dy } : { ox: cx, oy: cy + dy, ux: dx, uy: -dy };
+    const pw = 0.56 / cols, ph = 0.64 / rows;
+    ctx.fillStyle = col;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const u = (c + 0.5) / cols, v = 0.16 + (r + 0.5) / rows * 0.72;
+      const Pp = (uu, vv) => [O.ox + uu * O.ux, O.oy + uu * O.uy - vv * h];
+      poly([Pp(u - pw / 2, v - ph / 2), Pp(u + pw / 2, v - ph / 2), Pp(u + pw / 2, v + ph / 2), Pp(u - pw / 2, v + ph / 2)]);
+    }
+  }
+  // корпус ракеты для рендера в полёте (нос направлен в −Y; поворот задаётся вызывающим)
+  function drawMissileBody(d) {
+    const L = d.id === 'ballistic' ? 16 : d.id === 'nuke' ? 15 : d.id === 'cruise' ? 13 : 11;
+    const W = d.id === 'ballistic' ? 4.2 : d.id === 'nuke' ? 4.6 : d.id === 'cruise' ? 3 : 3.2;
+    ctx.fillStyle = '#FFD23F'; ctx.beginPath(); ctx.moveTo(0, L * 0.5 + 5); ctx.lineTo(W * 0.7, L * 0.5); ctx.lineTo(-W * 0.7, L * 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#FF8A2B'; ctx.beginPath(); ctx.moveTo(0, L * 0.5 + 2.5); ctx.lineTo(W * 0.45, L * 0.5); ctx.lineTo(-W * 0.45, L * 0.5); ctx.closePath(); ctx.fill();
+    if (d.id === 'conv') {
+      ctx.fillStyle = '#C0392B'; ctx.fillRect(-W / 2, -L * 0.3, W, L * 0.8);
+      ctx.fillStyle = '#8E2A1F'; ctx.beginPath(); ctx.moveTo(0, -L * 0.55); ctx.lineTo(W / 2, -L * 0.3); ctx.lineTo(-W / 2, -L * 0.3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#C0392B'; ctx.beginPath(); ctx.moveTo(-W / 2, L * 0.3); ctx.lineTo(-W, L * 0.5); ctx.lineTo(-W / 2, L * 0.5); ctx.closePath(); ctx.moveTo(W / 2, L * 0.3); ctx.lineTo(W, L * 0.5); ctx.lineTo(W / 2, L * 0.5); ctx.closePath(); ctx.fill();
+    } else if (d.id === 'cruise') {
+      ctx.fillStyle = '#8894A0'; ctx.fillRect(-W / 2, -L * 0.4, W, L * 0.9);
+      ctx.fillStyle = '#AEB8C2'; ctx.beginPath(); ctx.moveTo(0, -L * 0.6); ctx.lineTo(W / 2, -L * 0.35); ctx.lineTo(-W / 2, -L * 0.35); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#6E7A86'; ctx.fillRect(-W * 1.6, -L * 0.05, W * 1.2, 2); ctx.fillRect(W * 0.4, -L * 0.05, W * 1.2, 2);
+      ctx.fillStyle = '#4A90D9'; ctx.fillRect(-W / 2, -L * 0.1, W, 2);
+    } else if (d.id === 'ballistic') {
+      ctx.fillStyle = '#6E747A'; ctx.fillRect(-W / 2, -L * 0.35, W, L * 0.85);
+      ctx.fillStyle = '#3A3F45'; ctx.beginPath(); ctx.moveTo(0, -L * 0.6); ctx.lineTo(W / 2, -L * 0.3); ctx.lineTo(-W / 2, -L * 0.3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#E5403B'; ctx.fillRect(-W / 2, -L * 0.1, W, 2.5);
+      ctx.fillStyle = '#9AA1A9'; ctx.beginPath(); ctx.moveTo(-W / 2, L * 0.4); ctx.lineTo(-W * 1.3, L * 0.55); ctx.lineTo(-W / 2, L * 0.55); ctx.closePath(); ctx.moveTo(W / 2, L * 0.4); ctx.lineTo(W * 1.3, L * 0.55); ctx.lineTo(W / 2, L * 0.55); ctx.closePath(); ctx.fill();
+    } else { // nuke
+      ctx.fillStyle = '#2E3A2E'; ctx.fillRect(-W / 2, -L * 0.3, W, L * 0.8);
+      ctx.fillStyle = '#1C241C'; ctx.beginPath(); ctx.moveTo(0, -L * 0.62); ctx.lineTo(W / 2, -L * 0.28); ctx.lineTo(-W / 2, -L * 0.28); ctx.closePath(); ctx.fill();
+      const gl = 0.5 + 0.5 * Math.sin(Date.now() / 120); ctx.fillStyle = `rgba(100,255,120,${(0.6 + 0.4 * gl).toFixed(2)})`; ctx.beginPath(); ctx.arc(0, -L * 0.1, 2.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#F0C64B'; ctx.fillRect(-W / 2, L * 0.1, W, 2);
+    }
+  }
+
   function drawBuilding(b) {
     const cx = isoX(b.gx, b.gy), cy = isoY(b.gx, b.gy);
-    const col = facOf(b.fac) ? facOf(b.fac).color : '#888';
-    ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); ctx.ellipse(cx, cy + 4, HW * 0.8, HH * 0.8, 0, 0, 7); ctx.fill();
+    const fac = facOf(b.fac);
+    const col = fac ? fac.color : '#888';
+    const P = bPal(fac && fac.race ? fac.race.id : '');
+    const WS = shades(P.wall), SS = shades(P.stone), RS = shades(P.roof);
+    const tier = clamp(fac ? fac.era : 0, 0, 4);              // рост здания с эпохой
+    const wallBox = (x, y, dx, h) => isoBox(x, y, dx, h, WS.t, WS.l, WS.r);
+    const stoneBox = (x, y, dx, h) => isoBox(x, y, dx, h, SS.t, SS.l, SS.r);
+    const WIN = hexA('#FFE2A0', .9), WIN2 = hexA('#FFCE7A', .5);
+    ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.ellipse(cx, cy + 4, HW * 0.82, HH * 0.82, 0, 0, 7); ctx.fill();
     // #3: кольцо принадлежности цветом фракции на земле под зданием
     ctx.strokeStyle = col; ctx.lineWidth = 2.2; const d0 = dcorners(b); diamondPath(d0); ctx.stroke();
     // наше здание под атакой — пульсирующее красное кольцо + восклицание (чтобы нельзя было пропустить)
@@ -81809,69 +81982,106 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     }
     const id = b.id;
     if (id === 'townhall') {
-      const base = isoBox(cx, cy, HW * 0.8, TH * 1.1, '#C9A063', '#F0DEB4', '#D9C390');
-      isoBox(cx, base.y, HW * 0.86, TH * 0.5, '#7D8690', '#9BA4AE', '#69727C'); // каменный ярус
-      const top = isoBox(cx, base.y - TH * 0.5, HW * 0.4, TH * 0.9, '#B0392E', '#C4503C', '#8C3324'); // башенка
-      flag(cx, top.y, col);
-      ctx.fillStyle = '#6E4B2E'; ctx.fillRect(cx - 4, cy - TH * 0.5, 8, TH * 0.5);
+      // величественная ратуша: каменное основание + стены со светящимися окнами + кровля расы + ярус/башенка
+      const h1 = TH * (1.0 + tier * 0.08);
+      stoneBox(cx, cy, HW * 0.86, TH * 0.4);
+      const base = wallBox(cx, cy - TH * 0.4, HW * 0.78, h1);
+      faceGrid(cx, cy - TH * 0.4, HW * 0.78, h1, 'L', 2, 3, WIN);
+      faceGrid(cx, cy - TH * 0.4, HW * 0.78, h1, 'R', 2, 3, WIN2);
+      ctx.fillStyle = P.trim; ctx.fillRect(cx - 5, cy - TH * 0.5, 10, TH * 0.55);        // большие ворота
+      const up = wallBox(cx, base.y, HW * 0.46, TH * 0.5);                               // второй ярус
+      const r = addRoof(P, RS, cx, up.y, HW * 0.54, TH * P.rH);
+      flag(cx, (r.ty || up.y) - 2, col);
     } else if (id === 'house') {
-      const base = isoBox(cx, cy, HW * 0.56, TH * 0.9, '#8A5A2E', '#EBD6AE', '#CDB184');
-      isoBox(cx, base.y, HW * 0.62, TH * 0.5, '#C4503C', '#A33E2E', '#8C3324');
-      ctx.fillStyle = '#6E4B2E'; ctx.fillRect(cx - 3, cy - TH * 0.45, 6, TH * 0.45);
+      // #3 эволюция по эпохам: шалаш → домик → двухэтажка → многоэтажка → небоскрёб
+      if (tier <= 0) {
+        const base = wallBox(cx, cy, HW * 0.5, TH * 0.5); addRoof(P, RS, cx, base.y, HW * 0.56, TH * P.rH * 0.8);
+        ctx.fillStyle = P.trim; ctx.fillRect(cx - 2.5, cy - TH * 0.28, 5, TH * 0.28);
+      } else if (tier === 1) {
+        const base = wallBox(cx, cy, HW * 0.56, TH * 0.8); addRoof(P, RS, cx, base.y, HW * 0.62, TH * P.rH);
+        faceGrid(cx, cy, HW * 0.56, TH * 0.8, 'L', 1, 2, WIN);
+        ctx.fillStyle = P.trim; ctx.fillRect(cx - 2.5, cy - TH * 0.4, 5, TH * 0.4);
+      } else if (tier === 2) {
+        const b1 = wallBox(cx, cy, HW * 0.58, TH * 0.75); const b2 = wallBox(cx, b1.y, HW * 0.52, TH * 0.65);
+        faceGrid(cx, cy, HW * 0.58, TH * 0.75, 'L', 1, 2, WIN); faceGrid(cx, cy, HW * 0.58, TH * 0.75, 'R', 1, 2, WIN2);
+        faceGrid(cx, b1.y, HW * 0.52, TH * 0.65, 'L', 1, 2, WIN);
+        addRoof(P, RS, cx, b2.y, HW * 0.56, TH * P.rH * 0.9);
+      } else if (tier === 3) {
+        let y = cy; for (let i = 0; i < 3; i++) { const bb = wallBox(cx, y, HW * 0.56, TH * 0.68); faceGrid(cx, y, HW * 0.56, TH * 0.68, 'L', 1, 3, WIN); faceGrid(cx, y, HW * 0.56, TH * 0.68, 'R', 1, 3, WIN2); y = bb.y; }
+        addRoof(P, RS, cx, y, HW * 0.5, TH * P.rH * 0.55);
+      } else {
+        // небоскрёб будущего: стекло-сталь + акцентная полоса расы + антенна
+        const GL = { t: '#AEC6DA', l: '#8AA6C0', r: '#64829E' };
+        const base = isoBox(cx, cy, HW * 0.46, TH * 3.0, GL.t, GL.l, GL.r);
+        faceGrid(cx, cy, HW * 0.46, TH * 3.0, 'L', 6, 3, hexA('#CFEBFF', .8)); faceGrid(cx, cy, HW * 0.46, TH * 3.0, 'R', 6, 3, hexA('#7FB6DC', .55));
+        ctx.fillStyle = col; ctx.fillRect(cx - HW * 0.22, cy - TH * 3.0 + 2, HW * 0.44, 3);
+        ctx.strokeStyle = '#8A94A0'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cx, base.y); ctx.lineTo(cx, base.y - 11); ctx.stroke(); ctx.fillStyle = '#E5403B'; ctx.beginPath(); ctx.arc(cx, base.y - 11, 1.8, 0, 7); ctx.fill();
+      }
     } else if (id === 'farm') {
+      const big = tier >= 2;
       ctx.fillStyle = '#7CB342'; const fd = { N: [cx, cy - HH * 0.95], E: [cx + HW * 0.95, cy], S: [cx, cy + HH * 0.95], W: [cx - HW * 0.95, cy] }; diamondPath(fd); ctx.fill();
       ctx.strokeStyle = '#5E9A33'; ctx.lineWidth = 1; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(cx + k * 6 - HW * 0.3, cy + k * 3); ctx.lineTo(cx + k * 6 + HW * 0.3, cy + k * 3); ctx.stroke(); }
-      const bn = isoBox(cx - HW * 0.26, cy - HH * 0.2, HW * 0.4, TH * 0.75, '#A33E2E', '#D8C49E', '#BBA37C');
-      isoBox(cx - HW * 0.26, bn.y, HW * 0.44, TH * 0.4, '#C4503C', '#A33E2E', '#8C3324');
-      isoBox(cx + HW * 0.44, cy + HH * 0.1, HW * 0.16, TH * 1.1, '#CBB089', '#B59A72', '#9C825C');
+      const bn = wallBox(cx - HW * 0.24, cy - HH * 0.18, HW * (big ? 0.46 : 0.38), TH * (big ? 0.9 : 0.7));
+      roofGable(cx - HW * 0.24, bn.y, HW * (big ? 0.5 : 0.42), TH * 0.5, RS);
+      stoneBox(cx + HW * 0.44, cy + HH * 0.1, HW * 0.15, TH * (big ? 1.3 : 1.0));          // силос
+      if (big) { ctx.fillStyle = '#E7C24B'; ctx.beginPath(); ctx.ellipse(cx + HW * 0.18, cy + HH * 0.22, 6, 4, 0, 0, 7); ctx.fill(); } // стог
     } else if (id === 'mine') {
-      isoBox(cx, cy, HW * 0.6, TH * 0.7, '#9C8B6F', '#B6A585', '#7E6F55');
-      ctx.fillStyle = '#2B2622'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.45); ctx.quadraticCurveTo(cx, cy - TH * 0.7, cx + 6, cy - TH * 0.45); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#6E4B2E'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - 7, cy + 1); ctx.lineTo(cx - 7, cy - TH * 0.5); ctx.lineTo(cx + 7, cy - TH * 0.5); ctx.lineTo(cx + 7, cy + 1); ctx.stroke();
-      ctx.fillStyle = TER.gold || '#FFD23F'; ctx.strokeStyle = '#C98600'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx + HW * 0.4, cy - 1, 3.4, 0, 7); ctx.fill(); ctx.stroke();
+      stoneBox(cx, cy, HW * 0.6, TH * 0.7);
+      ctx.fillStyle = '#241F1B'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.45); ctx.quadraticCurveTo(cx, cy - TH * 0.72, cx + 6, cy - TH * 0.45); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = P.trim; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - 7, cy + 1); ctx.lineTo(cx - 7, cy - TH * 0.5); ctx.lineTo(cx + 7, cy - TH * 0.5); ctx.lineTo(cx + 7, cy + 1); ctx.stroke();
+      ctx.strokeStyle = '#5A4A38'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + 4, cy + 2); ctx.lineTo(cx + HW * 0.5, cy + 4); ctx.stroke();  // рельсы
+      ctx.fillStyle = TER.gold || '#FFD23F'; ctx.strokeStyle = '#C98600'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx + HW * 0.42, cy + 1, 3.4, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#8A94A0'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx - HW * 0.42, cy - 7); ctx.lineTo(cx - HW * 0.26, cy - TH * 0.5); ctx.stroke(); // кирка
     } else if (id === 'barracks') {
-      const base = isoBox(cx, cy, HW * 0.66, TH * 0.95, '#9FA6AD', '#C2C8CE', '#868D94');
-      for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = '#7C848C'; ctx.fillRect(p[0] - 2.5, p[1] - 6, 5, 6); }
-      ctx.fillStyle = '#4C4039'; ctx.fillRect(cx - 5, cy - TH * 0.55, 10, TH * 0.45);
-      // скрещённые мечи на фасаде
-      ctx.strokeStyle = '#EEE'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx - 5, cy - TH * 0.9); ctx.lineTo(cx + 5, cy - TH * 0.6); ctx.moveTo(cx + 5, cy - TH * 0.9); ctx.lineTo(cx - 5, cy - TH * 0.6); ctx.stroke();
+      const base = wallBox(cx, cy, HW * 0.66, TH * (0.9 + tier * 0.06));
+      addRoof(P, RS, cx, base.y, HW * 0.72, TH * P.rH * 0.75);
+      ctx.fillStyle = P.trim; ctx.fillRect(cx - 5, cy - TH * 0.55, 10, TH * 0.48);        // ворота
+      ctx.strokeStyle = '#EDEDED'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(cx - 5, cy - TH * 0.95); ctx.lineTo(cx + 5, cy - TH * 0.6); ctx.moveTo(cx + 5, cy - TH * 0.95); ctx.lineTo(cx - 5, cy - TH * 0.6); ctx.stroke(); // скрещённые мечи
       flag(cx + HW * 0.5, base.y, col);
     } else if (id === 'military') {
-      const base = isoBox(cx, cy, HW * 0.74, TH * 1.0, '#6B7059', '#848A6E', '#565B48'); // тёмный форт
-      for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = '#4E5340'; ctx.fillRect(p[0] - 3, p[1] - 7, 6, 7); }
-      // палатка-шатёр сверху
-      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 0.9); ctx.lineTo(cx - HW * 0.4, base.y + TH * 0.2); ctx.lineTo(cx + HW * 0.4, base.y + TH * 0.2); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.stroke();
-      ctx.fillStyle = '#2B2622'; ctx.fillRect(cx - 4, cy - TH * 0.5, 8, TH * 0.5);
+      const base = isoBox(cx, cy, HW * 0.74, TH * (1.0 + tier * 0.05), darken(P.wall, .1), mix(P.wall, '#000', .02), darken(P.wall, .3)); // тёмный форт
+      for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = darken(P.wall, .34); ctx.fillRect(p[0] - 3, p[1] - 6, 6, 6); } // зубцы
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 0.95); ctx.lineTo(cx - HW * 0.42, base.y + TH * 0.2); ctx.lineTo(cx + HW * 0.42, base.y + TH * 0.2); ctx.closePath(); ctx.fill(); // шатёр расы
+      ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 0.95); ctx.lineTo(cx - HW * 0.42, base.y + TH * 0.2); ctx.lineTo(cx - HW * 0.1, base.y + TH * 0.2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#241F1B'; ctx.fillRect(cx - 4, cy - TH * 0.5, 8, TH * 0.5);
       flag(cx - HW * 0.5, base.y, col);
     } else if (id === 'tower') {
-      const h = TH * 2.3; const base = isoBox(cx, cy, HW * 0.34, h, '#B9BEC4', '#D2D6DB', '#969CA3');
-      for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = '#8C939A'; ctx.fillRect(p[0] - 2.5, p[1] - 6, 5, 6); }
-      ctx.fillStyle = '#4C4039'; ctx.fillRect(cx - 3, cy - h * 0.55, 6, h * 0.3);
-      flag(cx, base.y, col);
+      const h = TH * (2.1 + tier * 0.4);                                                   // башня растёт с эпохой
+      const base = stoneBox(cx, cy, HW * 0.34, h);
+      for (const p of [base.tN, base.tE, base.tS, base.tW]) { ctx.fillStyle = SS.r; ctx.fillRect(p[0] - 2.5, p[1] - 6, 5, 6); } // зубцы
+      addRoof(P, RS, cx, base.y, HW * 0.4, TH * 0.8);
+      ctx.fillStyle = '#241F1B'; ctx.fillRect(cx - 2.5, cy - h * 0.5, 5, h * 0.26);         // бойница
+      flag(cx, base.y - TH * 0.5, col);
     } else if (id === 'academy') {
-      const base = isoBox(cx, cy, HW * 0.6, TH * 0.9, '#C9B089', '#E6D7B6', '#CBB58C');
-      ctx.fillStyle = '#4A74B0'; ctx.beginPath(); ctx.arc(cx, base.y, HW * 0.34, Math.PI, 0); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx, base.y - HW * 0.34, 2.2, 0, 7); ctx.fill();
-      ctx.fillStyle = '#6E4B2E'; ctx.fillRect(cx - 3, cy - TH * 0.45, 6, TH * 0.45);
+      const base = wallBox(cx, cy, HW * 0.6, TH * 0.9);
+      ctx.fillStyle = WS.t; for (let i = -1; i <= 1; i++) ctx.fillRect(cx + i * 7 - 1.3, cy - TH * 0.85, 2.6, TH * 0.8); // колоннада
+      roofDome(cx, base.y, HW * 0.4, TH * 1.0, { t: mix('#4A74B0', '#fff', .22), l: '#4A74B0', r: darken('#4A74B0', .24) }); // купол знаний
+      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx, base.y - TH * 1.0, 2.4, 0, 7); ctx.fill();
+      ctx.fillStyle = P.trim; ctx.fillRect(cx - 3, cy - TH * 0.45, 6, TH * 0.45);
       flag(cx + HW * 0.45, base.y, col);
     } else if (id === 'factory') {
-      const base = isoBox(cx, cy, HW * 0.72, TH * 1.0, '#8A8F96', '#A6ABB2', '#73777D');
-      isoBox(cx + HW * 0.4, base.y + TH * 0.1, HW * 0.12, TH * 0.9, '#6E5A48', '#8A7258', '#5A4A3A');
-      ctx.fillStyle = 'rgba(180,180,180,.45)'; ctx.beginPath(); ctx.arc(cx + HW * 0.4, base.y - TH * 0.9, 5, 0, 7); ctx.arc(cx + HW * 0.55, base.y - TH * 1.25, 4, 0, 7); ctx.fill();
-      ctx.fillStyle = '#5E6269'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(cx + i * 10 - 5, base.y); ctx.lineTo(cx + i * 10, base.y - 6); ctx.lineTo(cx + i * 10 + 5, base.y); ctx.closePath(); ctx.fill(); }
+      const base = isoBox(cx, cy, HW * 0.72, TH * (1.0 + tier * 0.05), '#A6ABB2', '#8A8F96', '#73777D');
+      ctx.fillStyle = '#5E6269'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(cx + i * 11 - 6, base.y + 2); ctx.lineTo(cx + i * 11, base.y - 6); ctx.lineTo(cx + i * 11 + 6, base.y + 2); ctx.closePath(); ctx.fill(); } // пилообразная крыша
+      isoBox(cx + HW * 0.42, base.y + TH * 0.1, HW * 0.12, TH * 1.0, '#8A7258', '#6E5A48', '#5A4A3A'); // труба
+      ctx.fillStyle = 'rgba(185,185,185,.5)'; ctx.beginPath(); ctx.arc(cx + HW * 0.42, base.y - TH * 0.95, 5, 0, 7); ctx.arc(cx + HW * 0.56, base.y - TH * 1.3, 4, 0, 7); ctx.arc(cx + HW * 0.3, base.y - TH * 1.25, 3.4, 0, 7); ctx.fill(); // дым
+      faceGrid(cx, cy, HW * 0.72, TH * 1.0, 'L', 2, 4, hexA('#FFE08A', .7));
       flag(cx - HW * 0.45, base.y, col);
     } else if (id === 'uranmine') {
-      isoBox(cx, cy, HW * 0.58, TH * 0.65, '#6E7A5A', '#86936B', '#5A6448');
-      ctx.fillStyle = '#2B2622'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.4); ctx.quadraticCurveTo(cx, cy - TH * 0.62, cx + 6, cy - TH * 0.4); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = TER.uran || '#7CE84B'; for (const o of [[-3, -2], [3, -1], [0, 2]]) { ctx.beginPath(); ctx.arc(cx + o[0] + HW * 0.28, cy - 2 + o[1], 2.3, 0, 7); ctx.fill(); }
+      const base = isoBox(cx, cy, HW * 0.58, TH * 0.65, '#86936B', '#6E7A5A', '#5A6448');
+      ctx.fillStyle = '#241F1B'; ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx - 6, cy - TH * 0.4); ctx.quadraticCurveTo(cx, cy - TH * 0.62, cx + 6, cy - TH * 0.4); ctx.lineTo(cx + 6, cy); ctx.closePath(); ctx.fill();
+      const gl = 0.5 + 0.5 * Math.sin(G.time * 3 + b.gx);
+      ctx.fillStyle = `rgba(124,232,75,${(0.25 + 0.22 * gl).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, cy - 2, 10, 5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = TER.uran || '#7CE84B'; for (const o of [[-3, -2], [3, -1], [0, 2]]) { ctx.beginPath(); ctx.arc(cx + o[0], cy - 2 + o[1], 2.3, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#F4D03F'; ctx.beginPath(); ctx.arc(cx, base.y - 2, 4.5, 0, 7); ctx.fill(); ctx.fillStyle = '#222'; for (let a = 0; a < 3; a++) { ctx.beginPath(); ctx.moveTo(cx, base.y - 2); ctx.arc(cx, base.y - 2, 4.5, a * 2.094 - 0.5, a * 2.094 + 0.5); ctx.closePath(); ctx.fill(); } ctx.fillStyle = '#F4D03F'; ctx.beginPath(); ctx.arc(cx, base.y - 2, 1.4, 0, 7); ctx.fill(); // радиация
     } else if (id === 'silo') {
-      const base = isoBox(cx, cy, HW * 0.6, TH * 0.6, '#7C838B', '#9AA1A9', '#676D74');
-      ctx.fillStyle = '#5A6066'; ctx.beginPath(); ctx.moveTo(cx - 8, base.y); ctx.lineTo(cx - 5, base.y - TH * 1.4); ctx.lineTo(cx + 5, base.y - TH * 1.4); ctx.lineTo(cx + 8, base.y); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#E2E2E2'; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 1.85); ctx.lineTo(cx + 3.5, base.y - TH * 1.3); ctx.lineTo(cx - 3.5, base.y - TH * 1.3); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#D9443B'; ctx.fillRect(cx - 3.5, base.y - TH * 1.3, 7, TH * 0.5);
-      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx - HW * 0.4, cy - 2, 3.3, 0, 7); ctx.fill();
+      const base = isoBox(cx, cy, HW * 0.6, TH * 0.6, '#9AA1A9', '#7C838B', '#676D74');
+      ctx.fillStyle = '#4E545A'; ctx.beginPath(); ctx.moveTo(cx - 8, base.y + TH * 0.3); ctx.lineTo(cx - 6, base.y - TH * 1.3); ctx.lineTo(cx + 6, base.y - TH * 1.3); ctx.lineTo(cx + 8, base.y + TH * 0.3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#E2E2E2'; ctx.beginPath(); ctx.moveTo(cx, base.y - TH * 1.9); ctx.lineTo(cx + 4, base.y - TH * 1.25); ctx.lineTo(cx - 4, base.y - TH * 1.25); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#D9443B'; ctx.fillRect(cx - 4, base.y - TH * 1.25, 8, TH * 0.45);
+      ctx.fillStyle = '#3A3F45'; ctx.fillRect(cx - 4, base.y - TH * 0.8, 8, TH * 0.3);
+      ctx.fillStyle = '#F0C64B'; for (let i = 0; i < 3; i++) ctx.fillRect(cx - 8 + i * 5.5, base.y + TH * 0.12, 3, 3); // предупреждающие полосы
     }
-    // флаг-кольцо принадлежности
     // #3: над Ратушей — метка ВЫ / ВРАГ, чтобы сразу понять, где чья база
     if (id === 'townhall') {
       const me = b.fac === 0, lbl = me ? 'ВЫ' : 'ВРАГ', ly = cy - TH * 2.6;
@@ -81925,13 +82135,13 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
       const p = pos(e); pointers.set(e.pointerId, p); moved = false; startPd = Date.now(); startScr = p;
-      if (G.selectMode && pointers.size === 1) G.box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      if (G.selectMode && pointers.size === 1 && !G.launch && !G.placing) G.box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
       if (pointers.size === 2) { const a = [...pointers.values()]; lastDist = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
     });
     cv.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId), cur = pos(e); pointers.set(e.pointerId, cur);
-      const frozen = G.placing || G.launch;  // #4: камера заморожена в режиме стройки/наведения
+      const frozen = G.placing;  // #6: в режиме наведения ракеты камеру ДВИГАТЬ можно (заморожена только при стройке)
       if (pointers.size === 2) { if (frozen) return; const a = [...pointers.values()]; const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); const mid = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; if (lastDist) zoomAt(mid.x, mid.y, d / lastDist); lastDist = d; moved = true; G.box = null; return; }
       if (G.box) { G.box.x1 = cur.x; G.box.y1 = cur.y; moved = true; return; }
       const dx = cur.x - prev.x, dy = cur.y - prev.y; if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
@@ -81947,9 +82157,9 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (!moved && Date.now() - startPd < 450 && pointers.size === 0) tap(p.x, p.y);
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('wheel', e => { e.preventDefault(); if (G.placing || G.launch) return; const p = pos(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
+    cv.addEventListener('wheel', e => { e.preventDefault(); if (G.placing) return; const p = pos(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
   }
-  function zoomAt(sx, sy, f) { const before = s2w(sx, sy); G.cam.scale = clamp(G.cam.scale * f, G.cam.fit, G.cam.fit * 5); G.cam.ox = sx - before.x * G.cam.scale; G.cam.oy = sy - before.y * G.cam.scale; clampCam(); }
+  function zoomAt(sx, sy, f) { const before = s2w(sx, sy); G.cam.scale = clamp(G.cam.scale * f, G.cam.fit, Math.max(G.cam.fit * 5, 2.8)); G.cam.ox = sx - before.x * G.cam.scale; G.cam.oy = sy - before.y * G.cam.scale; clampCam(); }
 
   function screenUnitHit(sx, sy) {
     const w = s2w(sx, sy); let best = null, bd = 18 / G.cam.scale;
@@ -81970,7 +82180,12 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   function tap(sx, sy) {
     if (!G || G.over) return;
     if (G.busy) return;
-    if (G.launch) { const tf = screenToTileF(sx, sy); fireMissile(Math.round(tf.x), Math.round(tf.y)); return; }
+    if (G.launch) {
+      // #6: одиночный тап — навести (можно потом двигать карту), двойной тап по точке — ПУСК
+      const tf = screenToTileF(sx, sy), gx = Math.round(tf.x), gy = Math.round(tf.y), now = Date.now(), la = G.launch._lastAim;
+      if (la && now - la.t < 360 && Math.abs(la.sx - sx) < 30 && Math.abs(la.sy - sy) < 30) { fireMissile(gx, gy); return; }
+      G.launch.aim = { x: gx, y: gy }; G.launch._lastAim = { t: now, sx, sy }; sndF('tap'); updateBanner(); return;
+    }
     if (G.placing) { const tf = screenToTileF(sx, sy); tryPlace(Math.round(tf.x), Math.round(tf.y)); G._ghost = null; return; }
     const u = screenUnitHit(sx, sy);
     const b = screenBldHit(sx, sy);
@@ -82095,7 +82310,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (underAttack()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('flame', 16)} <b>⚠ НА БАЗУ НАПАЛИ!</b></span><button class="st-ban-x" data-act="locate">${ic('target', 15)} К базе</button>`; }
     else if (combatOffscreen()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('sword', 16)} <b>⚔ Бой! твои войска гибнут</b></span><button class="st-ban-x" data-act="locateFight">${ic('target', 15)} К бою</button>`; }
     else if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${bMenuIcon(G.placing, 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
-    else if (G.launch) { const m = missDef(G.launch.mid); ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} Наведение: <b>${esc(m.name)}</b> — тапни цель</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
+    else if (G.launch) { const m = missDef(G.launch.mid); const aimed = !!G.launch.aim; ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} <b>${esc(m.name)}</b>: ${aimed ? 'двойной тап по точке — <b>ПУСК</b>' : 'тапни — навести прицел'} · карту можно двигать</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
     else if (G.time < grace) { const left = Math.max(0, Math.ceil(grace - G.time)); ban.className = 'st-banner on peace'; ban.innerHTML = `<span>${ic('shield', 15)} Мир: <b>${left}с</b> · цель — снести Ратушу врага (метка ВРАГ), свою сберечь. Шахта на золотой жиле = сильная экономика</span>`; }
     else { ban.className = 'st-banner'; ban.innerHTML = ''; }
   }
@@ -82113,7 +82328,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       <button class="st-abtn" data-act="selAll">${ic('flag', 17)} Все</button>`;
   }
   function panelHTML() {
-    if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} Тапни по карте, куда ударит <b>${esc(m.name)}</b>.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
+    if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} <b>${esc(m.name)}</b>: тапни — навести прицел (карту можно двигать/масштабировать), <b>двойной тап</b> по точке — пуск.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
     if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${bMenuIcon(G.placing, 15)} <b>${esc(d.name)}</b>: ${hint} (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
     if (G.selBld) {
       const b = G.selBld; const prod = (b.def.produces || []).filter(id => unitDef(id).era <= facOf(0).era);
@@ -82402,7 +82617,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
 .st-zb{background:rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.7)}
 .st-panel{box-shadow:0 -2px 10px rgba(16,30,60,.06)}
 .st-bar{box-shadow:0 -2px 12px rgba(16,30,60,.1);gap:7px;padding-top:9px}
-.st-abtn{background:linear-gradient(180deg,#ffffff,#eef1f6);color:var(--fg,#1b2230);box-shadow:0 2px 6px rgba(20,30,60,.12),inset 0 0 0 1px rgba(255,255,255,.6);border-radius:15px;font-weight:800}
+.st-abtn{background:linear-gradient(180deg,#ffffff,#eef1f6);color:#1b2230;box-shadow:0 2px 6px rgba(20,30,60,.12),inset 0 0 0 1px rgba(255,255,255,.6);border-radius:15px;font-weight:800}
 .st-abtn.gold{background:linear-gradient(180deg,#F6C64B,#D99A06);color:#3a2a00;box-shadow:0 3px 8px rgba(200,150,0,.35)}
 .st-abtn.on{background:linear-gradient(180deg,#5B8DEF,#2E6BE6);color:#fff;box-shadow:0 3px 8px rgba(46,107,230,.4)}
 .st-abtn:active{transform:translateY(1px) scale(.98)}
@@ -82420,9 +82635,31 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
 .st-banner.on{box-shadow:0 8px 22px rgba(0,0,0,.35);background:linear-gradient(180deg,#4f86ee,#2E6BE6)}
 .st-banner.on.fire{background:linear-gradient(180deg,#d14a40,#B0231B)}
 .st-banner.on.peace{background:linear-gradient(180deg,#3a9a5e,#2E7D46)}
-.st-res{flex-wrap:nowrap;overflow-x:auto}
-.st-game .st-top{flex-wrap:nowrap}
 .st-ib.on{background:linear-gradient(180deg,#5B8DEF,#2E6BE6);color:#fff}
+`);
+
+  /* #7: верхняя панель ресурсов/эпохи — адаптив для узких телефонов (чипы переносятся и ужимаются,
+     ничего не обрезается; учтены safe-area сверху/по бокам) */
+  addCSSf(`
+.st-game .st-top{flex-wrap:wrap;row-gap:5px;align-items:center;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+.st-res{flex-wrap:wrap;overflow:visible;flex:1 1 auto;min-width:0;gap:5px}
+.st-time{flex:0 0 auto}
+.st-top-b{flex:0 0 auto;margin-left:auto}
+@media (max-width:480px){
+  .st-game .st-top{gap:5px}
+  .st-r{font-size:12px;padding:3px 7px;gap:2px}
+  .st-r svg,.st-r .coin,.st-r .ic{width:13px;height:13px}
+  .st-time{font-size:11.5px;padding:3px 7px;gap:3px}
+  .st-era{font-size:9.5px}
+  .st-ib{width:30px;height:30px;border-radius:9px}
+  .st-top-b{gap:4px}
+  .st-legend{gap:5px;padding:5px 8px}
+}
+@media (max-width:360px){
+  .st-r{font-size:11px;padding:2px 6px}
+  .st-r svg,.st-r .coin,.st-r .ic{width:12px;height:12px}
+  .st-ib{width:28px;height:28px}
+}
 `);
 
   /* ================================================================== */

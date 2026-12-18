@@ -100,10 +100,12 @@
   const START = { gold: 140, food: 110, wood: 70, uran: 0 };
 
   /* ---------- КАРТЫ ---------- */
+  // Карты крупнее (≈ вдвое по каждой стороне) и с ОРГАНИЧНЫМ, неровным контуром суши
+  // (береговая линия/материк новой формы каждую игру), окаймлённым горами — см. genGrid.
   const SIZES = {
-    small:  { id: 'small',  name: 'Малая',   w: 20, h: 20, maxOpp: 2, par: 360, coin: 80,  forest: 0.18, mtn: 0.05, gold: 4,  uran: 2, biomes: false },
-    medium: { id: 'medium', name: 'Средняя', w: 28, h: 28, maxOpp: 3, par: 560, coin: 120, forest: 0.20, mtn: 0.06, gold: 6,  uran: 3, biomes: false },
-    large:  { id: 'large',  name: 'Большая', w: 38, h: 38, maxOpp: 5, par: 840, coin: 180, forest: 0.22, mtn: 0.09, gold: 10, uran: 5, biomes: true },
+    small:  { id: 'small',  name: 'Малая',   w: 40, h: 40, maxOpp: 2, par: 540,  coin: 90,  forest: 0.17, mtn: 0.045, gold: 6,  uran: 3, biomes: false },
+    medium: { id: 'medium', name: 'Средняя', w: 56, h: 56, maxOpp: 3, par: 820,  coin: 140, forest: 0.18, mtn: 0.055, gold: 9,  uran: 4, biomes: false },
+    large:  { id: 'large',  name: 'Большая', w: 72, h: 72, maxOpp: 5, par: 1180, coin: 210, forest: 0.20, mtn: 0.075, gold: 14, uran: 7, biomes: true },
   };
 
   /* ---------- СЛОЖНОСТЬ ----------

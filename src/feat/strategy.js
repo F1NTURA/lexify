@@ -1968,7 +1968,7 @@
       // #2 ПВО: бункер + вращающийся радар + спарка ракет-перехватчиков
       const base = isoBox(cx, cy, HW * 0.58, TH * 0.62, '#6E7A66', '#5A6454', '#4A5246');
       ctx.save(); ctx.translate(cx, base.y - 2); const rot = G.time * 1.6 + b.gx;
-      ctx.fillStyle = '#9AA6AE'; ctx.beginPath(); ctx.ellipse(0, 0, 9 * Math.cos(rot) + 0.001, 4.5, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#5A646C'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#9AA6AE'; ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(9 * Math.cos(rot)) + 0.001, 4.5, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#5A646C'; ctx.lineWidth = 1; ctx.stroke();
       ctx.restore();
       ctx.fillStyle = '#3A3F45'; ctx.fillRect(cx - 1.4, base.y - 6, 2.8, 6);
       ctx.fillStyle = '#C0392B'; for (let i = 0; i < 2; i++) { const mx = cx + HW * 0.34 + i * 4; ctx.beginPath(); ctx.moveTo(mx, cy - TH * 0.2); ctx.lineTo(mx + 1.6, cy - TH * 0.85); ctx.lineTo(mx - 1.6, cy - TH * 0.85); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#E8E8E8'; ctx.fillRect(mx - 1.2, cy - TH * 0.5, 2.4, TH * 0.3); ctx.fillStyle = '#C0392B'; }

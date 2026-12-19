@@ -17,6 +17,7 @@
     chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
     castle: '<path d="M4 20V9l3 2V7l3 2V5l2-1.5L14 5v4l3-2v4l3-2v11Z"/><path d="M10 20v-4h4v4"/>',
     sword: '<path d="M14.5 3.5 20.5 9.5 11 19H5v-6ZM14.5 3.5 17 1l6 6-2.5 2.5M6 14l4 4"/>',
+    arena: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6Z"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>',
   };
   const BK = s => `<svg class="pm-bk" width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z" fill="#5E5CE6"/><path d="M12 4.2 18.8 8.1v7.8L12 19.8 5.2 15.9V8.1Z" fill="#8E8CFF"/><path d="M14.6 7.6H9.6v8.8h3.2a2.4 2.4 0 0 0 0-4.8H9.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -343,8 +344,10 @@
     const left = BJ_DAY - bjState().n;
     const stratOn = typeof window.Strategy === 'object' && window.Strategy && typeof window.Strategy.open === 'function';
     const clashOn = typeof window.ClashGame === 'object' && window.ClashGame && typeof window.ClashGame.open === 'function';
+    const arenaOn = typeof window.Arena === 'object' && window.Arena && typeof window.Arena.open === 'function';
     return `<section class="pro-hub"><div class="pro-hub-h"><span class="pro-badge">PRO</span><b>Взрослые игрушки</b><span class="s">${S.ext.mine && mineState().rigs.length ? 'ферма работает' : ''}</span></div><div class="pro-hub-g">
 ${stratOn ? b('strat-open', 'castle', 'Стратегия', 'покори мир') : ''}
+${arenaOn ? b('arena-open', 'arena', 'Арена рас', 'битва за замок') : ''}
 ${clashOn ? b('clash-open', 'sword', 'Clash', 'эликсир за слова') : ''}
 ${typeof ACT.garage === 'function' ? b('garage', 'car', 'Гараж', 'машины') : ''}
 ${typeof ACT.auction === 'function' ? b('auction', 'box', 'Аукцион', 'лоты') : ''}
@@ -357,6 +360,7 @@ ${b('mine', 'chip', 'Ферма', liveBal().toFixed(3) + ' БК')}
   Object.assign(ACT, {
     'strat-open': () => { try { Snd.play('tap'); } catch (e) { /* тихо */ } if (window.Strategy && window.Strategy.open) window.Strategy.open(); },
     'clash-open': () => { try { Snd.play('tap'); } catch (e) { /* тихо */ } if (window.ClashGame && window.ClashGame.open) window.ClashGame.open(); },
+    'arena-open': () => { try { Snd.play('tap'); } catch (e) { /* тихо */ } if (window.Arena && window.Arena.open) window.Arena.open(); },
   });
 
   /* =================== «21» =================== */

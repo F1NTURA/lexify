@@ -51,6 +51,7 @@
   const moonSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="#CBD5E8"/></svg>`;
   const pauseSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`;
   const playSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7Z"/></svg>`;
+  const rotSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>`;
   const brickSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="9" height="5.5" rx="1" fill="#C1562E"/><rect x="13" y="5" width="9" height="5.5" rx="1" fill="#A8461F"/><rect x="2" y="13" width="6" height="5.5" rx="1" fill="#A8461F"/><rect x="10" y="13" width="12" height="5.5" rx="1" fill="#C1562E"/></svg>`;
   const lumberSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="4.5" rx="1.2" fill="#C9975A"/><rect x="2" y="12" width="20" height="4.5" rx="1.2" fill="#B07F42"/><rect x="2" y="6" width="3" height="4.5" rx="1" fill="#8A5A2E"/><rect x="2" y="12" width="3" height="4.5" rx="1" fill="#6E4A26"/></svg>`;
   const matSVG = (id, s) => id === 'brick' ? brickSVG(s) : id === 'lumber' ? lumberSVG(s) : woodSVG(s);
@@ -94,12 +95,32 @@
   const matDef = id => MATERIALS.find(m => m.id === id);
   const TRADE = D.TRADE || { qty: 5, allyBuyMul: 0.8, allySellMul: 1.3, relGain: 2, giftRel: 8 };
   const BLD_UPGRADE = D.BLD_UPGRADE || { max: 1, hpMul: 0.3, outMul: 0.25, cost: () => ({}) };
+  const ENERGY = D.ENERGY || { era: 2, floor: 0.4, warnEvery: 12 };
   const unitDef = id => UNITS.find(u => u.id === id);
   const bldDef = id => BUILDINGS.find(b => b.id === id);
 
   const TW = 54, TH = 27, HW = TW / 2, HH = TH / 2;
-  const isoX = (x, y) => (x - y) * HW;
-  const isoY = (x, y) => (x + y) * HH;
+  // #4: ПОВОРОТ КАМЕРЫ. Карта квадратная (w==h). Перед изо-проекцией тайл поворачивается вокруг
+  // центра сетки на 90°·G.rot (4 ориентации) — так гора больше не прячет жилу навсегда: повернул и увидел.
+  // Проекция и обратная развёртка/порядок рисования пересчитываются под текущий поворот.
+  const gridN = () => (G && G.grid) ? G.grid.w : 1;
+  function rotXY(x, y) {
+    const r = (G && G.rot) || 0; if (!r) return [x, y];
+    const N = gridN() - 1;
+    if (r === 1) return [y, N - x];
+    if (r === 2) return [N - x, N - y];
+    return [N - y, x];                 // r === 3
+  }
+  function unrotXY(rx, ry) {
+    const r = (G && G.rot) || 0; if (!r) return [rx, ry];
+    const N = gridN() - 1;
+    if (r === 1) return [N - ry, rx];
+    if (r === 2) return [N - rx, N - ry];
+    return [ry, N - rx];               // r === 3
+  }
+  const isoX = (x, y) => { const p = rotXY(x, y); return (p[0] - p[1]) * HW; };
+  const isoY = (x, y) => { const p = rotXY(x, y); return (p[0] + p[1]) * HH; };
+  const dsum = (x, y) => { const p = rotXY(x, y); return p[0] + p[1]; };   // глубина отрисовки под текущий поворот
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const AGGRO = 5.5;        // авто-реакция на врага (тайлов)
@@ -314,9 +335,9 @@
       units: [], buildings: [],
       time: 0, year: TIME.startYear, started: Date.now(), epoch: ++runToken,
       over: null, sel: [], selBld: null, placing: null, selectMode: false, launch: null, paused: false,
-      box: null, markers: [], missiles: [], fx: [], busy: false,
+      box: null, markers: [], missiles: [], fx: [], planes: [], busy: false,
       cam: { scale: 1, ox: 0, oy: 0, fit: 1, _b: null }, camInit: false, terrain: null,
-      msg: '',
+      rot: 0, msg: '',
     };
     for (let i = 0; i < nFac; i++) for (let j = i + 1; j < nFac; j++) G.rel[relKey(i, j)] = (i === 0 || j === 0) ? 0 : (rnd(40) - 15);
 
@@ -388,16 +409,37 @@
   function gatherYield(fid) {
     const fac = facOf(fid), b = fac.race.bonus, m = ecoMul(fac);
     let gold = 0, food = 0, wood = 6 + nearbyForests(fid) * 1.2, uran = 0;
-    for (const bl of bldsOf(fid)) { const lm = bldOutMul(bl); gold += (bl.def.gold || 0) * lm; food += (bl.def.food || 0) * lm; wood += (bl.def.wood || 0) * lm; uran += (bl.def.uran || 0) * lm; }
+    for (const bl of bldsOf(fid)) {
+      const lm = bldOutMul(bl); gold += (bl.def.gold || 0) * lm; food += (bl.def.food || 0) * lm; wood += (bl.def.wood || 0) * lm; uran += (bl.def.uran || 0) * lm;
+      // #3 Аэропорт: туристический доход, растущий с числом зданий и эпохой
+      if (bl.def.airport) gold += (4 + bldsOf(fid).length * 0.5) * (1 + 0.15 * (fac.era || 0)) * lm;
+    }
+    const ef = energyFactor(fid);     // #1 обесточивание режет добычу (но не ниже floor)
     return {
-      gold: Math.round(gold * m * (b.goldMul || 1)),
-      food: Math.round(food * m * (b.foodMul || 1)),
-      wood: Math.round(wood * m * (b.woodMul || 1)),
-      uran: Math.round(uran * m),
+      gold: Math.round(gold * m * (b.goldMul || 1) * ef),
+      food: Math.round(food * m * (b.foodMul || 1) * ef),
+      wood: Math.round(wood * m * (b.woodMul || 1) * ef),
+      uran: Math.round(uran * m * ef),
     };
   }
   // множитель отдачи здания от его УЛУЧШЕНИЯ (b.lvl): +outMul за уровень
   const bldOutMul = b => 1 + (BLD_UPGRADE.outMul || 0.25) * (((b && b.lvl) || 1) - 1);
+
+  /* ---------- #1 ЭНЕРГИЯ ⚡ ----------
+     Выработка станций против потребления зданий. При дефиците — «обесточивание»: добыча/производство
+     проседают (но НИКОГДА ниже ENERGY.floor), а здания визуально тускнеют. Анти-тупик:
+     система включается лишь с ENERGY.era, Ратуша без потребления, Солнечная панель всегда дешёвая. */
+  function energyProd(fid) { let p = 0; for (const b of bldsOf(fid)) if (b.def.energyGen) p += b.def.energyGen * bldOutMul(b); return Math.round(p); }
+  function energyUse(fid) { const f = facOf(fid); if (!f || (f.era || 0) < (ENERGY.era || 2)) return 0; let u = 0; for (const b of bldsOf(fid)) if (b.def.energyUse) u += b.def.energyUse; return u; }
+  // доля отдачи при текущей энергии: 1 при профиците, иначе floor..1 пропорционально покрытию (не блокирует игрока)
+  function energyFactor(fid) {
+    const f = facOf(fid); if (!f || (f.era || 0) < (ENERGY.era || 2)) return 1;
+    const u = energyUse(fid); if (u <= 0) return 1;
+    const p = energyProd(fid); if (p >= u) return 1;
+    const fl = ENERGY.floor != null ? ENERGY.floor : 0.4;
+    return clamp(fl + (1 - fl) * (p / u), fl, 1);
+  }
+  const underPowered = fid => energyUse(fid) > energyProd(fid);
   // сколько лесных тайлов рядом с конкретным зданием (для Лесопилки) — кэшируем, местность статична
   function bldForests(b) {
     if (b._forests != null) return b._forests;
@@ -408,9 +450,9 @@
   function accrueMaterials(b, dt) {
     const f = facOf(b.fac); if (!f) return;
     b._macc = b._macc || {};
-    const eraMul = 1 + 0.15 * (f.era || 0), lvlMul = bldOutMul(b), ecoM = ecoMul(f);
+    const eraMul = 1 + 0.15 * (f.era || 0), lvlMul = bldOutMul(b), ecoM = ecoMul(f), ef = energyFactor(b.fac);
     for (const k in b.def.makes) {
-      let rate = (b.def.makes[k] || 0) * eraMul * lvlMul * ecoM;
+      let rate = (b.def.makes[k] || 0) * eraMul * lvlMul * ecoM * ef;
       if (k === 'lumber') rate *= (1 + 0.14 * bldForests(b));           // Лесопилка лучше работает у леса
       b._macc[k] = (b._macc[k] || 0) + rate * dt;
       const n = Math.floor(b._macc[k]);
@@ -519,9 +561,21 @@
     for (const m of G.markers) m.t -= dt; G.markers = G.markers.filter(m => m.t > 0);
     // ракеты в полёте
     for (const ms of G.missiles) { ms.t += dt; const p = clamp(ms.t / ms.dur, 0, 1); ms.x = ms.sx + (ms.tx - ms.sx) * p; ms.y = ms.sy + (ms.ty - ms.sy) * p; }
-    const boom = G.missiles.filter(ms => ms.t >= ms.dur); G.missiles = G.missiles.filter(ms => ms.t < ms.dur);
+    // #2 ПВО: перехват вражеских ракет в радиусе (шанс/сила растут с уровнем здания)
+    tickAirDefense(dt);
+    const boom = G.missiles.filter(ms => ms.t >= ms.dur && !ms._dead); G.missiles = G.missiles.filter(ms => ms.t < ms.dur && !ms._dead);
     for (const ms of boom) explodeMissile(ms);
+    // #3 гражданские самолёты (аэропорты): полёт и прибытие с доходом
+    tickPlanes(dt);
     for (const fx of G.fx) fx.t += dt; G.fx = G.fx.filter(fx => fx.t < fx.dur);
+    // #1 напоминание об энергии (троттлинг), пока игрок обесточен
+    if (facOf(0).era >= (ENERGY.era || 2) && underPowered(0)) {
+      if (G._enWarnT == null || G.time - G._enWarnT > (ENERGY.warnEvery || 12)) {
+        G._enWarnT = G.time;
+        toastF(`<span>⚡ <b>Не хватает энергии</b> — построй станцию (Солнечная панель дешёвая). Добыча просела.</span>`, 3400);
+        sndF('wrong');
+      }
+    } else G._enWarnT = null;
     // производство в зданиях + башни
     for (const b of G.buildings) tickBuilding(b, dt);
     // юниты: движение + бой
@@ -540,6 +594,16 @@
   }
 
   function tickBuilding(b, dt) {
+    // #3 аэропорт: периодически выпускает гражданский самолёт к своему/союзному аэропорту или ратуше
+    if (b.def.airport) {
+      b._planeCd = (b._planeCd == null ? Math.random() * 5 : b._planeCd) - dt;
+      if (b._planeCd <= 0) {
+        b._planeCd = 7 + Math.random() * 7;
+        const dests = G.buildings.filter(o => o !== b && (o.id === 'airport' || o.id === 'townhall') && (o.fac === b.fac || allied(b.fac, o.fac)));
+        if (dests.length) { const d = dests[rnd(dests.length)]; const dur = Math.max(2.5, dist(b.gx, b.gy, d.gx, d.gy) / 6); G.planes.push({ fac: b.fac, sx: b.gx, sy: b.gy, tx: d.gx, ty: d.gy, t: 0, dur, ally: d.fac !== b.fac, destFac: d.fac, seed: Math.random() * 6.283 }); }
+      }
+      return;
+    }
     // производство материалов (Завод/Лесопилка) — идёт у всех фракций, пока здание стоит
     if (b.def.makes) accrueMaterials(b, dt);
     // ракетная шахта: разработка ракет
@@ -741,7 +805,16 @@
   // #1d: панель «Выбрано: N» не должна считать мёртвых — перерисовываем при изменении
   function refreshPanel() { const el = root; if (!el) return; const pan = el.querySelector('#st-panel'); if (pan) pan.innerHTML = panelHTML(); }
   function onBldKilled(b, killerFac) {
-    b.hp = 0; G.buildings = G.buildings.filter(x => x !== b);
+    b.hp = 0;
+    // #5 анимация разрушения: обвал + пыль/обломки + догорающие руины вместо мгновенного исчезновения
+    if (G) {
+      const big = b.id === 'townhall' || b.id === 'factory' || b.id === 'nuclear';
+      const tall = b.id === 'tower' || b.id === 'silo';
+      G.fx.push({ kind: 'wreck', x: b.gx, y: b.gy, t: 0, dur: big ? 2.4 : 1.8, col: (facOf(b.fac) || {}).color || '#888', big, tall, seed: Math.random() * 6.283 });
+      if (G._boomSndT == null || G.time - G._boomSndT > 0.2) { sndF('wrong'); G._boomSndT = G.time; }
+      if (b.fac === 0) vibF([30, 30, 50]);
+    }
+    G.buildings = G.buildings.filter(x => x !== b);
     if (killerFac != null) addXP(killerFac, 12);
     if (b.id === 'townhall') eliminate(b.fac, killerFac);
   }
@@ -796,9 +869,13 @@
     const counts = {}; for (const b of myB) counts[b.id] = (counts[b.id] || 0) + 1;
     let wish = null;
     const nMil = (counts.barracks || 0) + (counts.military || 0);
-    if (!counts.academy && Math.random() < (w.tech || .6)) wish = 'academy';
+    // #1 энергия: обесточенный бот первым делом строит дешёвую станцию (сам не попадает в тупик)
+    if (f.era >= (ENERGY.era || 2) && underPowered(f.id)) wish = (f.era >= 4 && (f.uran || 0) >= 20 && Math.random() < 0.4) ? 'nuclear' : (Math.random() < 0.35 && canPay(f, effBldCost(f, bldDef('coal')))) ? 'coal' : 'solar';
+    else if (!counts.academy && Math.random() < (w.tech || .6)) wish = 'academy';
     else if (f.era >= 2 && !counts.factory && Math.random() < w.army) wish = 'factory';
     else if (f.era >= 2 && counts.factory && !counts.sawmill && (f.brick || 0) >= 6 && Math.random() < (w.eco || .6)) wish = 'sawmill';
+    else if (f.era >= 3 && (counts.pvo || 0) < 1 && Math.random() < (w.def || .5)) wish = 'pvo';       // #2 боты закрывают небо
+    else if (f.era >= 3 && !counts.airport && Math.random() < (w.eco || .6) * 0.5) wish = 'airport';    // #3 боты строят аэропорт
     else if (f.era >= 4 && !counts.silo && Math.random() < w.aggro) wish = 'silo';
     else if (f.era >= 4 && !counts.uranmine && uranTileNear(f)) wish = 'uranmine';
     else if (Math.random() < w.eco && (counts.farm || 0) < 2 + Math.round(w.eco * 2)) wish = 'farm';
@@ -1092,7 +1169,8 @@
   }
   function explodeMissile(ms) {
     const d = ms.def;
-    const dur = d.id === 'nuke' ? 1.7 : d.id === 'ballistic' ? 1.0 : 0.8;
+    // #5 ядерный гриб держится заметно дольше (медленный столб + долгое оседающее облако)
+    const dur = d.id === 'nuke' ? 5.0 : d.id === 'ballistic' ? 1.0 : 0.8;
     G.fx.push({ kind: 'boom', x: ms.tx, y: ms.ty, t: 0, dur, max: d.radius, mid: d.id, nuke: d.id === 'nuke', seed: Math.random() * 6.283 });
     sndF('win'); vibF(d.id === 'nuke' ? [40, 30, 60, 30, 90] : 25);
     for (const u of G.units) { if (u.fac === ms.fac || allied(ms.fac, u.fac)) continue; const dd = dist(u.x, u.y, ms.tx, ms.ty); if (dd <= d.radius) { u.hp -= d.dmg * (1 - dd / d.radius * 0.55); u.hitFx = 0.3; if (u.hp <= 0) onUnitKilled(u, ms.fac); } }
@@ -1100,6 +1178,54 @@
     G.units = G.units.filter(u => u.hp > 0);
     if (ms.fac === 0) toastF(`${ic('flame', 16)}<span>${esc(d.name)} поразила цель!</span>`);
     else { const th = bldsOf(0)[0]; if (th && dist(th.gx, th.gy, ms.tx, ms.ty) < d.radius + 4) toastF(`${ic('flame', 16)}<span>По нам выпустили ${esc(d.name)}!</span>`); }
+  }
+  // #2 ПВО: вражеские ракеты, летящие сквозь радиус ПВО, сбиваются (взрыв в воздухе).
+  // Шанс/сила перехвата растут с УРОВНЕМ улучшения здания — лучше апгрейд = надёжнее небо.
+  function tickAirDefense(dt) {
+    if (!G.missiles.length) return;
+    const aa = G.buildings.filter(b => b.def.aa);
+    if (!aa.length) return;
+    for (const ms of G.missiles) {
+      if (ms._dead) continue;
+      for (const b of aa) {
+        if (b.fac === ms.fac || allied(b.fac, ms.fac)) continue;     // своё/союзное ПВО не трогает
+        const lvl = b.lvl || 1, rng = b.def.range * (1 + 0.08 * (lvl - 1));
+        if (dist(ms.x, ms.y, b.gx, b.gy) > rng) continue;
+        const rate = (b.def.aaChance || 0.9) * (1 + 0.3 * (lvl - 1));
+        if (Math.random() < 1 - Math.exp(-rate * dt)) {
+          ms._dead = true;
+          const p = clamp(ms.t / ms.dur, 0, 1), arcH = ms.def.id === 'ballistic' ? 72 : ms.def.id === 'nuke' ? 60 : ms.def.id === 'cruise' ? 30 : 42;
+          G.fx.push({ kind: 'boom', x: ms.x, y: ms.y, t: 0, dur: 0.55, max: 1.1, mid: 'intercept', nuke: false, seed: Math.random() * 6.283, air: Math.sin(p * Math.PI) * arcH + 6 });
+          sndF('tap');
+          if (ms.fac === 0) toastF(`${ic('shield', 14)}<span>Нашу «${esc(ms.def.name)}» сбило ПВО врага</span>`, 2200);
+          else if (b.fac === 0) { toastF(`${ic('shield', 14)}<span>ПВО сбило «${esc(ms.def.name)}» врага!</span>`, 2400); vibF(12); }
+          break;
+        }
+      }
+    }
+  }
+  // #3 гражданские самолёты: летят аэропорт→аэропорт/ратуша (своё/союзное), на прилёте дают доход,
+  // союзный рейс — авиаторговля (доход обоим + капля отношений).
+  function tickPlanes(dt) {
+    if (!G.planes.length) return;
+    for (const pl of G.planes) pl.t += dt;
+    const done = G.planes.filter(pl => pl.t >= pl.dur); G.planes = G.planes.filter(pl => pl.t < pl.dur);
+    for (const pl of done) {
+      const f = facOf(pl.fac); if (f && f.alive) f.gold += 3;
+      if (pl.ally) { const o = facOf(pl.destFac); if (o && o.alive) { o.gold += 3; addRel(pl.fac, pl.destFac, 1); } }
+    }
+  }
+  // #3 мгновенная переброска: выбранный отряд (или вся армия) телепортируется к аэропорту — авиалифт
+  function doAirlift(airport) {
+    if (!airport || airport.fac !== 0) return;
+    let group = G.sel.filter(u => u && u.hp > 0 && u.fac === 0);
+    if (!group.length) group = unitsOf(0);
+    if (!group.length) { toastF('<span>Нет войск для переброски</span>'); sndF('wrong'); return; }
+    if (airport._alCd && G.time < airport._alCd) { toastF(`<span>Аэропорт перезаряжается (${Math.ceil(airport._alCd - G.time)}с)</span>`); return; }
+    airport._alCd = G.time + 12;
+    for (const u of group) { const s = nearSpot(airport.gx, airport.gy, false) || { x: airport.gx, y: airport.gy }; u.x = s.x + (Math.random() - 0.5); u.y = s.y + (Math.random() - 0.5); u.path = null; u.order = 'idle'; u.tgtU = null; u.tgtB = null; }
+    G.fx.push({ kind: 'airlift', x: airport.gx, y: airport.gy, t: 0, dur: 0.8, seed: Math.random() * 6.283 });
+    sndF('win'); vibF(12); toastF(`${ic('shield', 14)}<span>Переброшено по воздуху: ${group.length}</span>`); closeSub(); renderChrome();
   }
   // #1: объявить войну — разрывает союз и гарантированно ставит отношения ниже порога войны,
   // после чего юниты/башни/ракеты игрока снова наносят урон этой фракции (проверки идут по ЖИВОМУ allied/atWar).
@@ -1137,8 +1263,10 @@
     const p = ['+прочность'];
     if (b.def.pop) p.push('+население');
     if (b.id === 'tower') p.push('+урон и дальность');
+    if (b.def.aa) p.push('+надёжность перехвата');
+    if (b.def.energyGen) p.push('+энергия');
     if (b.def.produces) p.push('быстрее найм');
-    if (b.def.makes || b.def.gold || b.def.food || b.def.wood || b.def.uran) p.push('+выход');
+    if (b.def.makes || b.def.gold || b.def.food || b.def.wood || b.def.uran || b.def.airport) p.push('+выход');
     return p.filter((v, i) => p.indexOf(v) === i).join(' · ');
   }
   function doBuildingUpgrade(b) {
@@ -1214,10 +1342,11 @@
   /*  КАМЕРА / ИЗО-РЕНДЕР                                                 */
   /* ================================================================== */
   function mapBounds() {
-    const w = G.grid.w, h = G.grid.h;
-    const minX = isoX(0, h - 1) - HW - 8, maxX = isoX(w - 1, 0) + HW + 8;
-    const minY = isoY(0, 0) - TH * 3, maxY = isoY(w - 1, h - 1) + HH + 16;
-    return { minX, maxX, minY, maxY };
+    // #4 границы по 4 углам сетки через текущую (повёрнутую) проекцию — инвариантны к повороту для квадратной карты
+    const w = G.grid.w, h = G.grid.h, cs = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const c of cs) { const x = isoX(c[0], c[1]), y = isoY(c[0], c[1]); if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    return { minX: minX - HW - 8, maxX: maxX + HW + 8, minY: minY - TH * 3, maxY: maxY + HH + 16 };
   }
   function fitCamera() {
     if (!cv) return;
@@ -1249,14 +1378,15 @@
     if (mh <= ch) G.cam.oy += (ch - mh) / 2 - top; else { if (top > 20) G.cam.oy -= top - 20; else if (bot < ch - 20) G.cam.oy += ch - 20 - bot; }
   }
   const s2w = (sx, sy) => ({ x: (sx - G.cam.ox) / G.cam.scale, y: (sy - G.cam.oy) / G.cam.scale });
-  function screenToTileF(sx, sy) { const w = s2w(sx, sy); const u = w.x / HW, v = w.y / HH; return { x: (u + v) / 2, y: (v - u) / 2 }; }
+  // #4 обратная развёртка учитывает поворот: экран → повёрнутые изо-координаты → реальный тайл
+  function screenToTileF(sx, sy) { const w = s2w(sx, sy); const u = w.x / HW, v = w.y / HH; const r = unrotXY((u + v) / 2, (v - u) / 2); return { x: r[0], y: r[1] }; }
 
   /* ---- офскрин-кэш местности (статика) + декоративный «мир за горами» ---- */
   function bakeBounds() {
-    const w = G.grid.w, h = G.grid.h, P = PAD;
-    const minX = isoX(-P, h - 1 + P) - HW - 8, maxX = isoX(w - 1 + P, -P) + HW + 8;
-    const minY = isoY(-P, -P) - TH * 3, maxY = isoY(w - 1 + P, h - 1 + P) + HH + 16;
-    return { minX, maxX, minY, maxY };
+    const w = G.grid.w, h = G.grid.h, P = PAD, cs = [[-P, -P], [w - 1 + P, -P], [-P, h - 1 + P], [w - 1 + P, h - 1 + P]];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const c of cs) { const x = isoX(c[0], c[1]), y = isoY(c[0], c[1]); if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    return { minX: minX - HW - 8, maxX: maxX + HW + 8, minY: minY - TH * 3, maxY: maxY + HH + 16 };
   }
   function decoHash(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
   function decoTerrain(gx, gy) { const n = decoHash(gx, gy); if (n < 0.08) return 'water'; if (n < 0.2) return 'mountain'; if (n < 0.62) return 'forest'; return 'grass'; }
@@ -1272,7 +1402,7 @@
         if (gx >= 0 && gy >= 0 && gx < w && gy < h) list.push(G.grid.tiles[gy * w + gx]);
         else list.push({ x: gx, y: gy, terrain: decoTerrain(gx, gy), base: 'grass', trees: 2 + Math.floor(decoHash(gx + 9, gy) * 3), gold: false, deco: true });
       }
-      list.sort((a, b2) => (a.x + a.y) - (b2.x + b2.y) || a.x - b2.x);
+      list.sort((a, b2) => dsum(a.x, a.y) - dsum(b2.x, b2.y) || a.x - b2.x);
       for (const t of list) groundTile(t);
       for (const t of list) terrainObj(t);
       ctx.restore(); ctx = save;
@@ -1308,6 +1438,20 @@
 
   function dayDarkness() { const phase = (G.time % TIME.dayLength) / TIME.dayLength; return (1 - Math.cos(phase * 2 * Math.PI)) / 2; } // 0 полдень … 1 полночь
 
+  // #2 кольца радиуса ПВО (мир-пространство; окружность в тайлах → изо-эллипс, как у прицела ракеты)
+  function drawAARings(ts) {
+    const pulse = 0.5 + 0.5 * Math.sin((ts || 0) / 400);
+    for (const b of G.buildings) {
+      if (!b.def.aa || b.fac !== 0) continue;                 // показываем только СВОИ ПВО
+      const sel = b === G.selBld, cx = isoX(b.gx, b.gy), cy = isoY(b.gx, b.gy), rad = b.def.range * (1 + 0.08 * ((b.lvl || 1) - 1)) * HW;
+      if (sel) { ctx.fillStyle = 'rgba(90,180,255,.08)'; ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * 0.5, 0, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = sel ? `rgba(90,180,255,${(0.7 + 0.25 * pulse).toFixed(2)})` : 'rgba(90,180,255,.26)';
+      ctx.lineWidth = sel ? 2.2 : 1.4; ctx.setLineDash(sel ? [] : [5, 5]);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * 0.5, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (G.placing === 'pvo' && G._ghost) { const def = bldDef('pvo'), cx = isoX(G._ghost.x, G._ghost.y), cy = isoY(G._ghost.x, G._ghost.y), rad = def.range * HW; ctx.strokeStyle = `rgba(90,180,255,${(0.6 + 0.3 * pulse).toFixed(2)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * 0.5, 0, 0, 7); ctx.stroke(); }
+  }
+
   function draw(ts, paused) {
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1319,7 +1463,7 @@
     ctx.save();
     ctx.translate(G.cam.ox, G.cam.oy); ctx.scale(G.cam.scale, G.cam.scale);
     if (G.terrain && G.terrain.canvas) ctx.drawImage(G.terrain.canvas, G.terrain.x, G.terrain.y);
-    else { const order = G.grid.tiles.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y)); for (const t of order) groundTile(t); for (const t of order) terrainObj(t); }
+    else { const order = G.grid.tiles.slice().sort((a, b) => dsum(a.x, a.y) - dsum(b.x, b.y)); for (const t of order) groundTile(t); for (const t of order) terrainObj(t); }
     // подсветка мест под постройку — ЯРКО-СИНЯЯ/БЕЛАЯ (не путать с зелёной территорией врага, #4)
     if (G.placing && G.placeSet) {
       const pulse = 0.28 + 0.2 * (0.5 + 0.5 * Math.sin(ts / 240));
@@ -1336,12 +1480,14 @@
     }
     // кольцо вокруг выбранного здания
     if (G.selBld && G.buildings.indexOf(G.selBld) >= 0) { const d = dcorners(G.selBld); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.6; diamondPath(d); ctx.stroke(); }
+    // #2 радиус ПВО: слабое кольцо у своих ПВО, яркое — у выбранного и при установке
+    drawAARings(ts);
     // маркеры приказов
     for (const m of G.markers) { const x = isoX(m.x, m.y), y = isoY(m.x, m.y), r = 10 * m.t + 4; ctx.strokeStyle = m.atk ? 'rgba(233,60,63,.9)' : 'rgba(80,200,110,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
     // динамика: здания + юниты в одном порядке глубины
     const draws = [];
-    for (const b of G.buildings) draws.push({ d: b.gx + b.gy + 0.2, f: () => drawBuilding(b) });
-    for (const u of G.units) draws.push({ d: u.x + u.y + 0.5, f: () => drawUnit(u) });
+    for (const b of G.buildings) draws.push({ d: dsum(b.gx, b.gy) + 0.2, f: () => drawBuilding(b) });
+    for (const u of G.units) draws.push({ d: dsum(u.x, u.y) + 0.5, f: () => drawUnit(u) });
     draws.sort((a, b) => a.d - b.d);
     for (const o of draws) o.f();
     // #4: ракеты в полёте — у каждого типа свой силуэт, дуга и дымный след
@@ -1372,25 +1518,60 @@
         for (let i = 0; i < 4; i++) { const a = i * 1.57 + (fx.seed || 0); const dd = 6 + p * 11; ctx.fillStyle = `rgba(205,205,210,${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * dd, cy + Math.sin(a) * dd * 0.5 + 2, (1 - p) * 4 + 1, 0, 7); ctx.fill(); }
         continue;
       }
-      // boom
-      const R = (fx.max || 2) * HW, nuke = fx.nuke, seed = fx.seed || 0;
-      const ringP = clamp(p * 1.3, 0, 1);
-      ctx.strokeStyle = (nuke ? 'rgba(180,255,180,' : 'rgba(255,180,90,') + ((1 - ringP) * 0.8).toFixed(2) + ')'; ctx.lineWidth = (nuke ? 4 : 3) * (1 - ringP * 0.6); ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.3 + ringP * 1.1), R * (0.3 + ringP * 1.1) * 0.5, 0, 0, 7); ctx.stroke();
-      if (p < 0.35) { const fp = p / 0.35; ctx.fillStyle = (nuke ? 'rgba(225,255,215,' : 'rgba(255,245,210,') + ((1 - fp) * 0.9).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.5 + fp * 0.5), R * (0.5 + fp * 0.5) * 0.55, 0, 0, 7); ctx.fill(); }
-      if (nuke) {
-        const stemH = R * 1.8 * clamp(p * 1.4, 0, 1);
-        ctx.fillStyle = `rgba(255,160,60,${((1 - p) * 0.72).toFixed(2)})`; ctx.fillRect(cx - R * 0.18, cy - stemH, R * 0.36, stemH);
-        const capY = cy - stemH, capR = R * (0.4 + p * 0.85);
-        ctx.fillStyle = `rgba(${Math.round(255 - p * 120)},${Math.round(180 + p * 40)},${Math.round(90 + p * 60)},${((1 - p) * 0.85).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY, capR, capR * 0.6, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = `rgba(130,225,130,${((1 - p) * 0.4).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY - capR * 0.2, capR * 0.7, capR * 0.4, 0, 0, 7); ctx.fill();
-      } else {
-        const fb = R * (0.3 + p * 0.75); const grad = ctx.createRadialGradient(cx, cy - fb * 0.3, 1, cx, cy, fb);
-        grad.addColorStop(0, `rgba(255,250,210,${(1 - p).toFixed(2)})`); grad.addColorStop(0.42, `rgba(255,170,60,${((1 - p) * 0.9).toFixed(2)})`); grad.addColorStop(1, 'rgba(170,60,20,0)');
-        ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(cx, cy - fb * 0.2, fb, fb * 0.7, 0, 0, 7); ctx.fill();
+      const seed = fx.seed || 0;
+      if (fx.kind === 'wreck') {
+        // #5 обвал здания: оседающий силуэт + пыль + догорающее пламя + куча обломков
+        const collapse = 1 - Math.min(1, p * 1.4);
+        const H = fx.tall ? TH * 2.8 : fx.big ? TH * 2.4 : TH * 1.5;
+        if (collapse > 0.02) { ctx.fillStyle = `rgba(58,52,58,${(0.82 * collapse).toFixed(2)})`; const hh = H * collapse; ctx.fillRect(cx - HW * 0.4, cy - hh, HW * 0.8, hh); ctx.fillStyle = `rgba(30,26,30,${(0.5 * collapse).toFixed(2)})`; ctx.fillRect(cx, cy - hh, HW * 0.4, hh); }
+        const nd = fx.big ? 9 : 6;
+        for (let i = 0; i < nd; i++) { const a = seed + i * (6.283 / nd), dd = HW * (0.3 + p * 1.3); const sx = cx + Math.cos(a) * dd, sy = cy + Math.sin(a) * dd * 0.5 - p * 10; const sr = (fx.big ? 6 : 4) * (1 - p * 0.6) + 1.5; ctx.fillStyle = `rgba(150,140,132,${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill(); }
+        ctx.fillStyle = `rgba(92,82,76,${(0.7 * clamp(p * 1.6, 0, 1)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, cy + 2, HW * 0.58, HH * 0.6, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#6E6258'; for (const o of [[-5, 1], [4, 2], [0, -1], [7, 0], [-8, 2]]) ctx.fillRect(cx + o[0], cy + o[1], 3, 2.4);
+        if (p < 0.6) { const ff = 1 - p / 0.6, flick = 0.6 + 0.4 * Math.sin(G.time * 18 + seed); ctx.fillStyle = `rgba(255,${Math.round(130 + 70 * flick)},50,${(ff * 0.65).toFixed(2)})`; for (let i = 0; i < 3; i++) { const fxp = cx + (i - 1) * 5; ctx.beginPath(); ctx.ellipse(fxp, cy - 4 - 4 * flick, 3, 6 * flick + 3, 0, 0, 7); ctx.fill(); } }
+        continue;
       }
-      const n = nuke ? 10 : 7;
-      for (let i = 0; i < n; i++) { const a = seed + i * (6.283 / n), dd = R * (0.2 + p * 1.0); const sx = cx + Math.cos(a) * dd, sy = cy + Math.sin(a) * dd * 0.5 - p * R * 0.2, sr = (nuke ? 5 : 3.5) * (1 - p) + 1; ctx.fillStyle = `rgba(${nuke ? '90,110,90' : '92,82,76'},${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill(); }
-      if (p < 0.5) { for (let i = 0; i < n; i++) { const a = seed * 1.7 + i * (6.283 / n), dd = R * (0.3 + p * 1.5); const sx = cx + Math.cos(a) * dd, sy = cy + Math.sin(a) * dd * 0.5; ctx.strokeStyle = `rgba(255,200,90,${(0.5 - p).toFixed(2)})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * 3, sy + Math.sin(a) * 1.5); ctx.stroke(); } }
+      if (fx.kind === 'airlift') {
+        ctx.strokeStyle = `rgba(90,180,255,${((1 - p) * 0.8).toFixed(2)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy, 14 * (0.4 + p), 14 * (0.4 + p) * 0.5, 0, 0, 7); ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy - 10 - p * 26); ctx.globalAlpha = 1 - p * 0.7; drawPlaneGlyph('#ECF2F8'); ctx.globalAlpha = 1; ctx.restore();
+        continue;
+      }
+      // boom (огненный шар / перехват ПВО / ядерный гриб)
+      const R = (fx.max || 2) * HW, nuke = fx.nuke, by = cy - (fx.air || 0);
+      if (nuke) {
+        // #5 долгий ядерный гриб: быстрый флеш → медленный столб → растущая шапка → долгое оседание
+        const lf = clamp((fx.dur - fx.t) / 1.6, 0, 1);
+        if (fx.t < 0.6) { const fp = fx.t / 0.6; ctx.fillStyle = `rgba(255,255,235,${(1 - fp).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.5 + fp * 0.7), R * (0.5 + fp * 0.7) * 0.55, 0, 0, 7); ctx.fill(); }
+        if (fx.t < 1.1) { const rp = fx.t / 1.1; ctx.strokeStyle = `rgba(180,255,180,${((1 - rp) * 0.7).toFixed(2)})`; ctx.lineWidth = 4 * (1 - rp * 0.6); ctx.beginPath(); ctx.ellipse(cx, cy, R * (0.3 + rp * 1.3), R * (0.3 + rp * 1.3) * 0.5, 0, 0, 7); ctx.stroke(); }
+        const rise = clamp(fx.t / 2.2, 0, 1), stemH = R * 2.0 * rise;
+        ctx.fillStyle = `rgba(120,120,96,${(lf * 0.4).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.9, R * 0.5, 0, 0, 7); ctx.fill();
+        const stemG = ctx.createLinearGradient(cx, cy, cx, cy - stemH); stemG.addColorStop(0, `rgba(255,150,50,${(lf * 0.8).toFixed(2)})`); stemG.addColorStop(1, `rgba(180,150,110,${(lf * 0.7).toFixed(2)})`);
+        ctx.fillStyle = stemG; ctx.fillRect(cx - R * 0.2, cy - stemH, R * 0.4, stemH);
+        const capY = cy - stemH, capR = R * (0.5 + rise * 1.0);
+        ctx.fillStyle = `rgba(230,210,170,${(lf * 0.85).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY, capR, capR * 0.62, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(255,170,70,${(lf * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY + capR * 0.1, capR * 0.7, capR * 0.4, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(150,230,150,${(lf * 0.3).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(cx, capY - capR * 0.25, capR * 0.8, capR * 0.42, 0, 0, 7); ctx.fill();
+        const nk = 10; for (let i = 0; i < nk; i++) { const a = seed + i * (6.283 / nk), hy = cy - stemH * ((i % 5) / 5), dd = R * (0.22 + 0.14 * Math.sin(a * 2 + fx.t)); ctx.fillStyle = `rgba(160,150,120,${(lf * 0.28).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * dd, hy, R * 0.13, 0, 7); ctx.fill(); }
+        continue;
+      }
+      const ringP = clamp(p * 1.3, 0, 1);
+      ctx.strokeStyle = 'rgba(255,180,90,' + ((1 - ringP) * 0.8).toFixed(2) + ')'; ctx.lineWidth = 3 * (1 - ringP * 0.6); ctx.beginPath(); ctx.ellipse(cx, by, R * (0.3 + ringP * 1.1), R * (0.3 + ringP * 1.1) * 0.5, 0, 0, 7); ctx.stroke();
+      if (p < 0.35) { const fp = p / 0.35; ctx.fillStyle = 'rgba(255,245,210,' + ((1 - fp) * 0.9).toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(cx, by, R * (0.5 + fp * 0.5), R * (0.5 + fp * 0.5) * 0.55, 0, 0, 7); ctx.fill(); }
+      const fb = R * (0.3 + p * 0.75); const grad = ctx.createRadialGradient(cx, by - fb * 0.3, 1, cx, by, fb);
+      grad.addColorStop(0, `rgba(255,250,210,${(1 - p).toFixed(2)})`); grad.addColorStop(0.42, `rgba(255,170,60,${((1 - p) * 0.9).toFixed(2)})`); grad.addColorStop(1, 'rgba(170,60,20,0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(cx, by - fb * 0.2, fb, fb * 0.7, 0, 0, 7); ctx.fill();
+      const n = 7;
+      for (let i = 0; i < n; i++) { const a = seed + i * (6.283 / n), dd = R * (0.2 + p * 1.0); const sx = cx + Math.cos(a) * dd, sy = by + Math.sin(a) * dd * 0.5 - p * R * 0.2, sr = 3.5 * (1 - p) + 1; ctx.fillStyle = `rgba(92,82,76,${((1 - p) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill(); }
+    }
+    // #3 гражданские самолёты в полёте (высоко над землёй, со следом)
+    for (const pl of G.planes) {
+      const p = clamp(pl.t / pl.dur, 0, 1);
+      const gx2 = pl.sx + (pl.tx - pl.sx) * p, gy2 = pl.sy + (pl.ty - pl.sy) * p;
+      const alt = 34 + Math.sin(p * Math.PI) * 10;
+      const px = isoX(gx2, gy2), py = isoY(gx2, gy2) - alt;
+      ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.ellipse(isoX(gx2, gy2), isoY(gx2, gy2), 4, 2, 0, 0, 7); ctx.fill();
+      const ex = isoX(pl.sx, pl.sy), ey = isoY(pl.sx, pl.sy) - 34, ang = Math.atan2((isoY(pl.tx, pl.ty) - 34) - ey, isoX(pl.tx, pl.ty) - ex);
+      ctx.save(); ctx.translate(px, py); ctx.rotate(ang); drawPlaneGlyph(pl.ally ? '#CFE8CF' : '#EDF2F8'); ctx.restore();
     }
     // #6: прицел наведения ракеты (камеру во время наведения можно двигать)
     if (G.launch && G.launch.aim) {
@@ -1611,6 +1792,13 @@
       ctx.fillStyle = '#F0C64B'; ctx.fillRect(-W / 2, L * 0.1, W, 2);
     }
   }
+  // #3 силуэт гражданского самолётика (нос в +X); поворот задаёт вызывающий
+  function drawPlaneGlyph(col) {
+    ctx.fillStyle = col || '#ECF2F8'; ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(-4, 6); ctx.lineTo(-2, 0); ctx.closePath(); ctx.moveTo(-1, 0); ctx.lineTo(-4, -6); ctx.lineTo(-2, 0); ctx.closePath(); ctx.fill();   // крылья
+    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, 2.4); ctx.lineTo(-3, 0); ctx.lineTo(-5, -2.4); ctx.closePath(); ctx.fill(); ctx.stroke();   // фюзеляж
+    ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(-6, 2.6); ctx.lineTo(-4.5, 0); ctx.closePath(); ctx.fill();   // хвост
+  }
 
   function drawBuilding(b) {
     const cx = isoX(b.gx, b.gy), cy = isoY(b.gx, b.gy);
@@ -1747,6 +1935,56 @@
       ctx.fillStyle = '#D9443B'; ctx.fillRect(cx - 4, base.y - TH * 1.25, 8, TH * 0.45);
       ctx.fillStyle = '#3A3F45'; ctx.fillRect(cx - 4, base.y - TH * 0.8, 8, TH * 0.3);
       ctx.fillStyle = '#F0C64B'; for (let i = 0; i < 3; i++) ctx.fillRect(cx - 8 + i * 5.5, base.y + TH * 0.12, 3, 3); // предупреждающие полосы
+    } else if (id === 'solar') {
+      // #1 солнечная панель: наклонные синие фотопанели на опорах
+      stoneBox(cx, cy, HW * 0.5, TH * 0.28);
+      const pN = [cx - HW * 0.5, cy - TH * 0.9], pE = [cx + HW * 0.5, cy - TH * 0.55], pS = [cx + HW * 0.1, cy - TH * 0.25], pW = [cx - HW * 0.9, cy - TH * 0.6];
+      ctx.fillStyle = '#2E5C9E'; poly([pN, pE, pS, pW], 'rgba(0,0,0,.35)');
+      ctx.strokeStyle = 'rgba(150,200,255,.7)'; ctx.lineWidth = 0.8; for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(pN[0] + (pW[0] - pN[0]) * i / 3, pN[1] + (pW[1] - pN[1]) * i / 3); ctx.lineTo(pE[0] + (pS[0] - pE[0]) * i / 3, pE[1] + (pS[1] - pE[1]) * i / 3); ctx.stroke(); }
+      ctx.fillStyle = '#6E5A48'; ctx.fillRect(cx - 1.4, cy - TH * 0.5, 2.8, TH * 0.5);
+      ctx.fillStyle = `rgba(255,220,90,${(0.3 + 0.3 * (0.5 + 0.5 * Math.sin(G.time * 2 + b.gx))).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx + HW * 0.1, cy - TH * 0.6, 3, 0, 7); ctx.fill();
+    } else if (id === 'coal') {
+      // #1 угольная станция: тёмный корпус + две коптящие трубы
+      const base = isoBox(cx, cy, HW * 0.64, TH * (0.9 + tier * 0.05), '#8A8F96', '#6E737A', '#595E64');
+      isoBox(cx - HW * 0.3, base.y + TH * 0.1, HW * 0.12, TH * 1.1, '#5A4A3A', '#4A3B2E', '#3A2E24');
+      isoBox(cx + HW * 0.22, base.y + TH * 0.1, HW * 0.12, TH * 1.3, '#5A4A3A', '#4A3B2E', '#3A2E24');
+      const sm = 0.5 + 0.5 * Math.sin(G.time * 1.5 + b.gx);
+      ctx.fillStyle = `rgba(70,66,64,${(0.35 + 0.15 * sm).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx + HW * 0.22, base.y - TH * 1.4, 5, 0, 7); ctx.arc(cx + HW * 0.34, base.y - TH * 1.8, 4, 0, 7); ctx.arc(cx - HW * 0.3, base.y - TH * 1.2, 4.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2A2A2E'; ctx.fillRect(cx - 6, cy - TH * 0.45, 12, TH * 0.4);
+      flag(cx - HW * 0.5, base.y, col);
+    } else if (id === 'nuclear') {
+      // #1 атомная станция: градирня-купол + реакторный блок с символом атома
+      const base = isoBox(cx, cy, HW * 0.56, TH * 0.75, '#C4CBD2', '#A6ADB4', '#8A9198');
+      ctx.fillStyle = '#D6DCE2'; ctx.beginPath(); ctx.moveTo(cx - HW * 0.5, base.y + TH * 0.1); ctx.quadraticCurveTo(cx - HW * 0.2, base.y - TH * 1.0, cx - HW * 0.42, base.y - TH * 1.5); ctx.lineTo(cx + HW * 0.1, base.y - TH * 1.5); ctx.quadraticCurveTo(cx - HW * 0.08, base.y - TH * 1.0, cx + HW * 0.2, base.y + TH * 0.1); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.stroke();
+      const sm = 0.5 + 0.5 * Math.sin(G.time * 1.2 + b.gx); ctx.fillStyle = `rgba(230,235,240,${(0.3 + 0.2 * sm).toFixed(2)})`; ctx.beginPath(); ctx.arc(cx - HW * 0.16, base.y - TH * 1.7, 5, 0, 7); ctx.arc(cx - HW * 0.02, base.y - TH * 2.0, 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#F4D03F'; ctx.beginPath(); ctx.arc(cx + HW * 0.34, cy - TH * 0.4, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#1A6B2E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(cx + HW * 0.34, cy - TH * 0.4, 2, 0, 7); for (let a = 0; a < 3; a++) ctx.ellipse(cx + HW * 0.34, cy - TH * 0.4, 5, 2, a * 1.05, 0, 7); ctx.stroke();
+    } else if (id === 'pvo') {
+      // #2 ПВО: бункер + вращающийся радар + спарка ракет-перехватчиков
+      const base = isoBox(cx, cy, HW * 0.58, TH * 0.62, '#6E7A66', '#5A6454', '#4A5246');
+      ctx.save(); ctx.translate(cx, base.y - 2); const rot = G.time * 1.6 + b.gx;
+      ctx.fillStyle = '#9AA6AE'; ctx.beginPath(); ctx.ellipse(0, 0, 9 * Math.cos(rot) + 0.001, 4.5, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#5A646C'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#3A3F45'; ctx.fillRect(cx - 1.4, base.y - 6, 2.8, 6);
+      ctx.fillStyle = '#C0392B'; for (let i = 0; i < 2; i++) { const mx = cx + HW * 0.34 + i * 4; ctx.beginPath(); ctx.moveTo(mx, cy - TH * 0.2); ctx.lineTo(mx + 1.6, cy - TH * 0.85); ctx.lineTo(mx - 1.6, cy - TH * 0.85); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#E8E8E8'; ctx.fillRect(mx - 1.2, cy - TH * 0.5, 2.4, TH * 0.3); ctx.fillStyle = '#C0392B'; }
+      flag(cx - HW * 0.5, base.y, col);
+    } else if (id === 'airport') {
+      // #3 аэропорт: ВПП с разметкой + диспетчерская вышка + ангар
+      ctx.fillStyle = '#5A5F66'; const rd = { N: [cx, cy - HH * 0.95], E: [cx + HW * 0.95, cy], S: [cx, cy + HH * 0.95], W: [cx - HW * 0.95, cy] }; diamondPath(rd); ctx.fill();
+      ctx.strokeStyle = '#E8E4D8'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cx - HW * 0.55, cy - HH * 0.28); ctx.lineTo(cx + HW * 0.55, cy + HH * 0.28); ctx.stroke(); ctx.setLineDash([]);
+      const tw = isoBox(cx - HW * 0.3, cy - HH * 0.2, HW * 0.14, TH * 1.4, '#E6EAF0', '#C8CED6', '#A8AEB6');
+      ctx.fillStyle = '#4A90D9'; ctx.fillRect(cx - HW * 0.3 - 4, tw.y + 2, 8, 4);
+      ctx.fillStyle = '#F0C64B'; ctx.beginPath(); ctx.arc(cx - HW * 0.3, tw.y - 1, 1.8, 0, 7); ctx.fill();
+      isoBox(cx + HW * 0.34, cy + HH * 0.14, HW * 0.26, TH * 0.5, '#AEB6BE', '#9098A0', '#787E86');   // ангар
+      ctx.save(); ctx.translate(cx + HW * 0.1, cy - TH * 0.5); ctx.rotate(0.3); drawPlaneGlyph('#ECF2F8'); ctx.restore();
+      flag(cx - HW * 0.5, cy - HH * 0.3, col);
+    }
+    // #1 ОБЕСТОЧЕНО (brownout): здание тускнеет (увязано с ночной вуалью) + мигающий знак ⚡
+    if (underPowered(b.fac)) {
+      const fl = 0.5 + 0.5 * Math.sin(G.time * 5 + b.gx * 1.3);
+      const d0b = dcorners(b);
+      ctx.fillStyle = `rgba(14,16,34,${(0.3 + 0.16 * fl).toFixed(2)})`;
+      ctx.beginPath(); ctx.moveTo(d0b.N[0], d0b.N[1] - TH * 2.2); ctx.lineTo(d0b.E[0], d0b.E[1] - TH * 1.0); ctx.lineTo(d0b.S[0], d0b.S[1]); ctx.lineTo(d0b.W[0], d0b.W[1] - TH * 1.0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(255,196,60,${(0.55 + 0.4 * fl).toFixed(2)})`; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⚡', cx, cy - TH * 1.4);
     }
     // #3: над Ратушей — метка ВЫ / ВРАГ, чтобы сразу понять, где чья база
     if (id === 'townhall') {
@@ -1827,6 +2065,20 @@
     cv.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
   }
   function zoomAt(sx, sy, f) { const before = s2w(sx, sy); G.cam.scale = clamp(G.cam.scale * f, G.cam.fit, Math.max(G.cam.fit * 5, 2.8)); G.cam.ox = sx - before.x * G.cam.scale; G.cam.oy = sy - before.y * G.cam.scale; clampCam(); }
+  // #4 поворот изо-вида на 90° (4 ориентации): пересобираем кэш местности, удерживаем ту же точку мира
+  // в центре экрана — так можно «заглянуть» за гору, скрывавшую золотую/урановую жилу. Зум/пан работают везде.
+  function rotateView() {
+    if (!G || !cv) return;
+    const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
+    const c = screenToTileF(cw / 2, ch / 2);          // реальный тайл в центре до поворота
+    G.rot = ((G.rot || 0) + 1) % 4;
+    bakeTerrain();                                    // местность запечена под новый поворот
+    G.cam.ox = cw / 2 - isoX(c.x, c.y) * G.cam.scale; // та же точка остаётся в центре
+    G.cam.oy = ch / 2 - isoY(c.x, c.y) * G.cam.scale;
+    clampCam(); sndF('tap'); vibF(6);
+    const names = ['С', 'В', 'Ю', 'З'];
+    toastF(`${rotSVG(14)}<span>Поворот карты · вид с ${names[G.rot]}</span>`, 1400);
+  }
 
   function screenUnitHit(sx, sy) {
     const w = s2w(sx, sy); let best = null, bd = 18 / G.cam.scale;
@@ -1839,7 +2091,7 @@
     for (const b of G.buildings) {
       const bx = isoX(b.gx, b.gy) * G.cam.scale + G.cam.ox, by = isoY(b.gx, b.gy) * G.cam.scale + G.cam.oy;
       const halfW = (HW + 11) * G.cam.scale, up = TH * 2.9 * G.cam.scale, down = (HH + 11) * G.cam.scale;
-      if (sx >= bx - halfW && sx <= bx + halfW && sy >= by - up && sy <= by + down) { const depth = b.gx + b.gy; if (depth > bestDepth) { bestDepth = depth; best = b; } }
+      if (sx >= bx - halfW && sx <= bx + halfW && sy >= by - up && sy <= by + down) { const depth = dsum(b.gx, b.gy); if (depth > bestDepth) { bestDepth = depth; best = b; } }
     }
     return best;
   }
@@ -1917,7 +2169,7 @@
       <div class="st-legend" id="st-legend"></div>
       <div class="st-stage"><canvas id="st-canvas"></canvas>
         <div class="st-banner" id="st-banner"></div>
-        <div class="st-zoom"><button class="st-zb" data-act="zin">+</button><button class="st-zb" data-act="zout">−</button><button class="st-zb" data-act="zfit">${ic('target', 16)}</button></div></div>
+        <div class="st-zoom"><button class="st-zb" data-act="rotate" title="Повернуть карту (видно за горами)">${rotSVG(18)}</button><button class="st-zb" data-act="zin">+</button><button class="st-zb" data-act="zout">−</button><button class="st-zb" data-act="zfit">${ic('target', 16)}</button></div></div>
       <div class="st-panel" id="st-panel"></div>
       <div class="st-bar" id="st-bar"></div></div>`;
     setupCanvas(el.querySelector('#st-canvas'));
@@ -1935,6 +2187,7 @@
     if (act === 'zin') return zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25);
     if (act === 'zout') return zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 0.8);
     if (act === 'zfit') { G.camInit = false; return fitCamera(); }
+    if (act === 'rotate') return rotateView();
     if (act === 'locate') return locateBase();
     if (act === 'locateFight') return locateFight();
     if (act === 'quit') return confirmQuit();
@@ -1950,6 +2203,7 @@
     if (act === 'cancelPlace') { G.placing = null; G._ghost = null; G.placeSet = null; return renderChrome(); }
     if (act === 'cancelLaunch') { G.launch = null; return renderChrome(); }
     if (act === 'bldUp' && G.selBld) return doBuildingUpgrade(G.selBld);
+    if (act === 'airlift' && G.selBld) return doAirlift(G.selBld);
     if (act === 'trainMenu' && G.selBld) return renderTrainMenu(G.selBld);
     if (act === 'siloMenu' && G.selBld) return renderSilo(G.selBld);
     if (act === 'science') return renderAcademy();
@@ -1966,10 +2220,16 @@
       ? `<span class="st-r mat" title="${esc(m.name)} — ${esc(m.desc)}">${matSVG(m.id, 15)}<b>${f[m.id] || 0}</b></span>` : '').join('');
     // #5: подписи-подсказки, чтобы не путать ресурсы, армию и предел населения
     const popTitle = `Население: воинов ${popUsed(0)} из предела ${popCap(0)} (строй Дома, чтобы поднять предел)`;
+    // #1 ⚡ энергия: показываем с эпохи ENERGY.era или если есть энерго-здания; красный+пульс при дефиците
+    const eProd = energyProd(0), eUse = energyUse(0), showE = f.era >= (ENERGY.era || 2) || bldsOf(0).some(b => b.def.energyGen || b.def.energyUse);
+    const eLow = showE && underPowered(0);
+    const eTitle = eLow ? 'Не хватает энергии — построй станцию (добыча просела)' : 'Энергия: выработка / потребление';
+    const energyHtml = showE ? `<span class="st-r energy${eLow ? ' low' : ''}" title="${esc(eTitle)}">⚡<b>${eProd}/${eUse}</b></span>` : '';
     head.innerHTML = `<div class="st-res">
       <span class="st-r" title="Золото">${COINIC}<b>${f.gold}</b></span><span class="st-r" title="Еда">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r" title="Древесина">${woodSVG(15)}<b>${f.wood}</b></span>
       ${matHtml}
       ${showU ? `<span class="st-r uran" title="Уран">☢<b>${f.uran}</b></span>` : ''}
+      ${energyHtml}
       <span class="st-r pop" title="${esc(popTitle)}">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
       <div class="st-time" title="Год и эпоха">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
       <div class="st-top-b"><button class="st-ib ${G.paused ? 'on' : ''}" data-act="pause" aria-label="Пауза">${G.paused ? playSVG(18) : pauseSVG(18)}</button><button class="st-ib" data-act="diplo">${ic('flag', 18)}</button><button class="st-ib" data-act="help">${ic('book', 18)}</button><button class="st-ib" data-act="quit">${ic('x', 18)}</button></div>`;
@@ -2010,6 +2270,7 @@
       if (prod.length) { a += `<button class="st-btn" data-act="trainMenu">${uMenuIcon('militia', 16)} Обучить</button>`; a += `<button class="st-btn soft" data-act="rally">${ic('flag', 16)} Точка сбора</button>`; }
       if (b.def.research) a += `<button class="st-btn" data-act="science">${ic('book', 16)} Исследования</button>`;
       if (b.def.missiles) a += `<button class="st-btn" data-act="siloMenu">${ic('flame', 16)} Ракеты${b.ready && b.ready.length ? ' (' + b.ready.length + ')' : ''}</button>`;
+      if (b.def.airport) a += `<button class="st-btn" data-act="airlift">${ic('shield', 16)} Переброска войск</button>`;
       // сток материалов: улучшение этого здания за Кирпич/Доску (+прочность и больше функции)
       const upc = bldUpgradeCost(b);
       let upHint = '';
@@ -2048,6 +2309,11 @@
     sawmill:  '<circle cx="8" cy="13" r="4.5"/><path d="M8 8.5V13l3 1M4 21h16M6 17v4m12-4v4M13 10l7-4M13 12l7 2"/>',
     uranmine: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2 9.7 4.2m2.3 6L14.3 4.2M12 13.8 9.7 19.8m2.3-6L14.3 19.8M10.2 12 4.2 9.8m6 2.2L4.2 14.2m10-2.2 6-2.2m-6 2.2 6 2.2"/>',
     silo:     '<path d="M12 2c2.4 1.8 3.5 4.6 3.5 7.5 0 2.4-1 4.7-3.5 6.4-2.5-1.7-3.5-4-3.5-6.4C8.5 6.6 9.6 3.8 12 2ZM12 5.5v3M9.3 14l-2 4.2m7.4-4.2 2 4.2M10 20.2h4"/>',
+    solar:    '<path d="M5 14h14l-1.5-7h-11L5 14ZM4 14h16M8.5 7v7M15.5 7v7M12 7v7M3 7.5 20.5 7M12 4.5V2M6 4 4.8 2.6M18 4l1.2-1.4"/>',
+    coal:     '<path d="M4 21V8h3V4h2v4h3l2-3 2 3h3v13ZM4 21h16M7 4V3M12.5 8c1 1 1 2.5 0 3.5m3-3.5c1.5 1.5 1.5 3.5 0 5"/>',
+    nuclear:  '<path d="M4 21c1-5 3-9 8-9s7 4 8 9ZM4 21h16M12 12V8m-2.3-.5A3 3 0 0 1 14 7M12 4.2a1 1 0 1 0 .01 0M9.4 9.2a1 1 0 1 0 .01 0m5.2 0a1 1 0 1 0 .01 0"/>',
+    pvo:      '<path d="M4 21V13h10v8M4 21h12M6 13l1.5-3h5L14 13M18 10 21 7m-3 3V6m0 4 3 3M9 17v4"/>',
+    airport:  '<path d="M3 15l8-2 2-7a1.3 1.3 0 0 1 2.5 0l1 7 4 1v2l-6-.7-2 3.2-1.5-.3.8-3.2-4 .3-1 1.6-1.3-.3.5-1.7Z"/>',
   };
   const bMenuIcon = (id, s) => { const p = BICON[id]; const sz = s || 20; return p ? `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>` : ic('castle', sz); };
   // Отдельная узнаваемая иконка для КАЖДОГО рода войск (без запасных глифов-карандашей)
@@ -2179,6 +2445,10 @@
       <p><b>Войска.</b> Ополчение (дёшево), Лучники (бьют издали), Конница (быстрая), Таран (крушит здания). Выбери здание → «Обучить».</p>
       <p><b>Наука и эпохи.</b> Построй Академию, жми «Наука» и верным ответом веди державу сквозь эпохи: Древность → Средневековье → Индустрия → Современность → Будущее. Новые эпохи открывают войска, здания и улучшения.</p>
       <p><b>Будущее.</b> ☢ Добывай уран (Урановая шахта на зелёной жиле). В Ракетной шахте разрабатывай ракеты — вплоть до ЯДЕРНОЙ — и бей по площади: выбери ракету, затем тапни цель на карте.</p>
+      <p><b>⚡ Энергия.</b> С Индустрии зданиям нужна энергия. Строй <b>Солнечную панель</b> (дёшево), <b>Угольную</b> или <b>Атомную</b> станцию. Если энергии не хватает (чип ⚡ красный) — добыча проседает и здания тускнеют, но Ратуша и Сбор работают всегда: всегда можно отстроиться.</p>
+      <p><b>ПВО «Закрыть небо».</b> Строит купол над базой и сбивает вражеские ракеты в своём радиусе (кольцо видно при выборе/установке). Улучшай ПВО — перехват надёжнее.</p>
+      <p><b>Аэропорт.</b> Доход от туризма (растёт с державой), авиалинии с союзниками и кнопка «Переброска войск» — мгновенно собрать армию к аэропорту.</p>
+      <p><b>Поворот карты.</b> Кнопка ${rotSVG(13)} рядом с зумом поворачивает вид на 90° — можно заглянуть за гору, если она прячет золотую или урановую жилу.</p>
       <p><b>Материалы.</b> ${brickSVG(13)} Кирпич делает Завод, ${lumberSVG(13)} Доску — Лесопилка (быстрее у леса). Трать их на «Улучшить здание» (прочнее и продуктивнее), Лесопилку и Ракетную шахту.</p>
       <p><b>Дипломатия и торговля.</b> Тапни вражескую Ратушу или жми ${ic('flag', 13)} сверху. Дари золото и торгуй материалами (${COINIC} ↔ ${brickSVG(12)}${lumberSVG(12)}) — это растит отношения; с союзниками цены выгоднее, с врагами торговать нельзя. Союз крепи верным ответом на слово.</p>
       <p><b>Улучшения.</b> Экономика, Армия, Оборона — ветки растут с эпохой.</p>
@@ -2390,6 +2660,10 @@
   addCSSf(`
 .st-r.mat{background:rgba(193,86,46,.14)}
 .st-r.mat b{color:#9A3F1E}
+.st-r.energy{background:rgba(255,196,60,.18)}
+.st-r.energy b{color:#A6760A}
+.st-r.energy.low{background:rgba(229,56,59,.2);animation:st-alarm 1s ease-in-out infinite}
+.st-r.energy.low b{color:#C0352B}
 .st-stat{font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:.3px;padding:1px 6px;border-radius:7px}
 .st-stat.war{color:#fff;background:var(--red-ink,#e5383b)}
 .st-stat.neu{color:var(--fg,#333);background:rgba(127,127,127,.2)}
@@ -2420,6 +2694,7 @@
       draw: () => draw(0), facOf: id => facOf(id), eliminate, doDevelopMissile, startLaunch, fireMissile, explodeMissile,
       unitDef, bldDef, missDef, MISSILES, ERAS, uCost,
       doBuildingUpgrade, bldUpgradeCost, doGift, doBuy, doSell, facSells, facWants, facMakes, unitPrice, accrueMaterials, tickBuilding, MATERIALS, TRADE,
+      energyProd, energyUse, energyFactor, underPowered, tickAirDefense, tickPlanes, doAirlift, rotateView, screenToTileF, rotXY, unrotXY, onBldKilled, ENERGY,
     };
   } catch (e) { /* */ }
 })();

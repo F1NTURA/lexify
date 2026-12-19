@@ -3,8 +3,9 @@
    ФАЗА 1: RTS со свободным движением (Rise of Nations / Reign of Nether).
    ФАЗА 2: ЭПОХИ от древности до будущего — исследования, новые войска и
    здания по эпохам, уран и ракетная шахта с ядерным оружием.
-   Весь баланс — здесь, движок — src/feat/strategy.js. (Задел на будущее:
-   торговля/авиация/ПВО — поля есть, но пока не реализованы.)
+   ФАЗА 3: энергетика (⚡), ПВО (перехват ракет), гражданская авиация (аэропорт),
+   поворот камеры и разрушение зданий с анимацией.
+   Весь баланс — здесь, движок — src/feat/strategy.js.
    Экспортирует window.STRAT_DATA.
    ===================================================================== */
 (function () {
@@ -56,21 +57,34 @@
     { id: 'mech',    name: 'Шагоход',   kind: 'mech', icon: 'bolt',   era: 4, hp: 420, dmg: 54, range: 2.2, speed: 1.9, atkCd: 1.0, pop: 5, vsBld: 2.2, build: 16, cost: { gold: 220, food: 40, wood: 60, uran: 10 }, from: 'factory',  tip: 'Боевой робот будущего.' },
   ];
 
-  /* ---------- ПОСТРОЙКИ (с эпохой era) ---------- */
+  /* ---------- ПОСТРОЙКИ (с эпохой era) ----------
+     energyUse — потребление ⚡ Энергии (с эпохи ENERGY.era); energyGen — выработка ⚡ (электростанции).
+     Ядро (Ратуша) энергии не требует и работает всегда — анти-тупик. */
   const BUILDINGS = [
-    { id: 'townhall', name: 'Ратуша',          icon: 'townhall', era: 0, hp: 600, pop: 10, gold: 6, food: 6, wood: 2, cost: { gold: 0, food: 0, wood: 0 }, desc: 'Сердце державы. Падёт — конец.' },
+    { id: 'townhall', name: 'Ратуша',          icon: 'townhall', era: 0, hp: 600, pop: 10, gold: 6, food: 6, wood: 2, cost: { gold: 0, food: 0, wood: 0 }, desc: 'Сердце державы. Падёт — конец. Работает всегда.' },
     { id: 'house',    name: 'Дом',             icon: 'house',    era: 0, hp: 160, pop: 5,  cost: { gold: 25, food: 10, wood: 15 }, desc: '+5 к пределу населения.' },
-    { id: 'farm',     name: 'Ферма',           icon: 'farm',     era: 0, hp: 140, food: 8, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Еда при сборе дани.' },
-    { id: 'mine',     name: 'Шахта',           icon: 'mine',     era: 0, hp: 180, gold: 10, req: 'gold', cost: { gold: 45, food: 0, wood: 18 }, desc: 'Золото. Только на золотой жиле.' },
-    { id: 'barracks', name: 'Казарма',         icon: 'barracks', era: 0, hp: 320, pop: 3, produces: ['militia', 'archer', 'musket', 'rifle'], cost: { gold: 55, food: 15, wood: 30 }, desc: 'Пехота и стрелки всех эпох.' },
-    { id: 'academy',  name: 'Академия',        icon: 'academy',  era: 0, hp: 260, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
-    { id: 'military', name: 'Военный лагерь',  icon: 'military', era: 1, hp: 380, pop: 3, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
-    { id: 'tower',    name: 'Башня',           icon: 'tower',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
-    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
-    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  era: 2, hp: 240, wood: 4, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
-    { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', era: 4, hp: 220, uran: 6, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
-    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
+    { id: 'farm',     name: 'Ферма',           icon: 'farm',     era: 0, hp: 140, food: 8, energyUse: 1, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Еда при сборе дани.' },
+    { id: 'mine',     name: 'Шахта',           icon: 'mine',     era: 0, hp: 180, gold: 10, energyUse: 1, req: 'gold', cost: { gold: 45, food: 0, wood: 18 }, desc: 'Золото. Только на золотой жиле.' },
+    { id: 'barracks', name: 'Казарма',         icon: 'barracks', era: 0, hp: 320, pop: 3, energyUse: 1, produces: ['militia', 'archer', 'musket', 'rifle'], cost: { gold: 55, food: 15, wood: 30 }, desc: 'Пехота и стрелки всех эпох.' },
+    { id: 'academy',  name: 'Академия',        icon: 'academy',  era: 0, hp: 260, energyUse: 1, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
+    { id: 'military', name: 'Военный лагерь',  icon: 'military', era: 1, hp: 380, pop: 3, energyUse: 2, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
+    { id: 'tower',    name: 'Башня',           icon: 'tower',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, energyUse: 2, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
+    { id: 'solar',    name: 'Солнечная панель',icon: 'solar',    era: 2, hp: 110, energyGen: 8, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Дешёвая ⚡энергия. Строй, если «обесточено».' },
+    { id: 'coal',     name: 'Угольная станция',icon: 'coal',     era: 2, hp: 300, energyGen: 20, cost: { gold: 90, food: 0, wood: 40 }, desc: 'Много ⚡энергии из ресурсов. Коптит.' },
+    { id: 'nuclear',  name: 'Атомная станция', icon: 'nuclear',  era: 4, hp: 360, energyGen: 60, cost: { gold: 220, food: 0, wood: 80, uran: 20 }, desc: 'Огромная ⚡энергия. Нужен уран.' },
+    { id: 'pvo',      name: 'ПВО «Закрыть небо»', icon: 'pvo',   era: 3, hp: 280, energyUse: 3, aa: true, range: 6.5, aaChance: 0.9, cost: { gold: 120, food: 20, wood: 60, brick: 6 }, desc: 'Сбивает вражеские ракеты в радиусе. Улучшение = надёжнее перехват.' },
+    { id: 'airport',  name: 'Аэропорт',        icon: 'airport',  era: 3, hp: 300, energyUse: 3, airport: true, cost: { gold: 140, food: 30, wood: 70, brick: 8 }, desc: 'Доход от туризма (растёт с державой) + мгновенная переброска войск + авиалинии с союзниками.' },
+    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, energyUse: 5, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
+    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  era: 2, hp: 240, wood: 4, energyUse: 2, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
+    { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', era: 4, hp: 220, uran: 6, energyUse: 3, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
+    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, energyUse: 4, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
   ];
+
+  /* ---------- ЭНЕРГИЯ ⚡ (система #1) ----------
+     era — с какой эпохи энергия вообще учитывается (до неё никакого дефицита — анти-тупик раннего гейма).
+     floor — минимальная доля добычи/производства при полном обесточивании (никогда не 0 → всегда можно отстроиться).
+     warnEvery — как часто (сек) напоминать игроку «не хватает энергии». */
+  const ENERGY = { era: 2, floor: 0.4, warnEvery: 12 };
 
   /* ---------- МАТЕРИАЛЫ (крафт из зданий; тратятся на улучшения/постройки/торговлю) ----------
      makeBy — здание-производитель; икона в движке. Производство идёт тиком, пока здание стоит. */
@@ -182,6 +196,6 @@
   (typeof window !== 'undefined' ? window : globalThis).STRAT_DATA = {
     ERAS, eraCost, eraNeed, RACES, UNITS, BUILDINGS, MISSILES, UPGRADES, PERSONALITIES, START,
     SIZES, DIFFS, BIOMES, TERRAIN, TIME, FACTION_COLORS, NEUTRAL, ALLY_THRESH, WAR_THRESH, BUILD_RADIUS,
-    MATERIALS, BLD_UPGRADE, TRADE,
+    MATERIALS, BLD_UPGRADE, TRADE, ENERGY,
   };
 })();

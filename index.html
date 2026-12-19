@@ -73435,7 +73435,18 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
   const effSpeed = (g, u) => u.speed * (u.slowT > g.time ? u.slowM : 1) * (u.empT > g.time ? 1.25 : 1) * (g.B.speedMult || 1);
 
   function pushEffect(g, e) { e.t = 0; e.life = e.life || 0.5; g.effects.push(e); }
-  function hitCastle(g, side, dmg) { const c = g.castle[side]; c.hp = Math.max(0, c.hp - dmg); c.hit = 0.2; }
+  function hitCastle(g, side, dmg) { const c = g.castle[side]; c.hp = Math.max(0, c.hp - dmg); c.hit = 0.2; c.dmgAcc = (c.dmgAcc || 0) + dmg; c.shake = 0.28; }
+  function castleDmgStep(g) {
+    for (const side of ['p', 'e']) {
+      const c = g.castle[side];
+      if (c.shake > 0) c.shake = Math.max(0, c.shake - 0.05);
+      if ((c.dmgAcc || 0) > 0 && g.time - (c.dmgLast || 0) > 0.4) {
+        const cc = CASTLE[side];
+        pushEffect(g, { kind: 'dmgnum', x: cc.x, y: cc.y + (side === 'e' ? CASTLE_H / 2 : -CASTLE_H / 2), val: Math.round(c.dmgAcc), life: 0.95, dir: side === 'e' ? 1 : -1 });
+        c.dmgAcc = 0; c.dmgLast = g.time;
+      }
+    }
+  }
 
   function explode(g, u) {
     // камикадзе: урон всем врагам в радиусе aoe + замок, затем смерть
@@ -73460,6 +73471,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     cooldownStep(g, dt);
     botStep(g, dt);
     effectsStep(g, dt);
+    castleDmgStep(g);
     checkEnd(g);
   }
 
@@ -74106,8 +74118,8 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     gg.addColorStop(0, '#84BF3D'); gg.addColorStop(1, '#6FAA2F');
     ctx.fillStyle = gg; ctx.fillRect(X(0), Y(0), SC(FW), SC(FH));
     ctx.fillStyle = 'rgba(0,0,0,.05)'; ctx.fillRect(X(0), Y(0), SC(FW), SC(FH / 2));
-    // декоративные кусты по углам
-    for (const bp of [[9, 11], [81, 11], [10, 150], [80, 150], [11, 79], [80, 81]]) bush(ctx, X, Y, SC, bp[0], bp[1]);
+    // декор: деревья, камни, цветы, травка по краям
+    drawDecor(ctx, X, Y, SC);
     // каменная дорога
     drawRoad(ctx, X, Y, SC);
     // ограды баз с угловыми башнями
@@ -74152,6 +74164,44 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     ctx.fillStyle = '#5E9A28';
     for (const p of [[0, 0, 2.6], [-1.8, 0.4, 1.8], [1.8, 0.4, 1.8]]) { ctx.beginPath(); ctx.arc(X(x + p[0]), Y(y + p[1]), SC(p[2]), 0, 7); ctx.fill(); }
     ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.arc(X(x - 0.6), Y(y - 0.9), SC(1), 0, 7); ctx.fill();
+  }
+  function tree(ctx, X, Y, SC, x, y, sc) {
+    sc = sc || 1;
+    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(X(x), Y(y + 2.6 * sc), SC(2.8 * sc), SC(1 * sc), 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7A5230'; roundRect(ctx, X(x - 0.55 * sc), Y(y), SC(1.1 * sc), SC(2.8 * sc), SC(0.4 * sc)); ctx.fill();
+    ctx.fillStyle = '#3E8028'; ctx.beginPath(); ctx.arc(X(x - 1.1 * sc), Y(y - 0.6 * sc), SC(1.9 * sc), 0, 7); ctx.arc(X(x + 1.1 * sc), Y(y - 0.6 * sc), SC(1.9 * sc), 0, 7); ctx.fill();
+    ctx.fillStyle = '#4C9A34'; ctx.beginPath(); ctx.arc(X(x), Y(y - 1.8 * sc), SC(2.6 * sc), 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.arc(X(x - 0.9 * sc), Y(y - 2.5 * sc), SC(1 * sc), 0, 7); ctx.fill();
+  }
+  function rock(ctx, X, Y, SC, x, y) {
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(X(x), Y(y + 1), SC(1.9), SC(0.7), 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#9AA0A6'; ctx.beginPath(); ctx.ellipse(X(x), Y(y), SC(1.6), SC(1.1), 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#B7BDC3'; ctx.beginPath(); ctx.ellipse(X(x - 0.3), Y(y - 0.35), SC(0.8), SC(0.5), 0, 0, 7); ctx.fill();
+  }
+  function flower(ctx, X, Y, SC, x, y, c) {
+    ctx.strokeStyle = '#3E8028'; ctx.lineWidth = Math.max(1, SC(0.3)); ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x), Y(y - 1.5)); ctx.stroke();
+    ctx.fillStyle = c; for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; ctx.beginPath(); ctx.arc(X(x) + Math.cos(a) * SC(0.65), Y(y - 1.7) + Math.sin(a) * SC(0.65), SC(0.5), 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#FFD23F'; ctx.beginPath(); ctx.arc(X(x), Y(y - 1.7), SC(0.45), 0, 7); ctx.fill();
+  }
+  function tuft(ctx, X, Y, SC, x, y) {
+    ctx.strokeStyle = '#5E9A28'; ctx.lineWidth = Math.max(1, SC(0.35)); ctx.lineCap = 'round';
+    for (const dx of [-0.6, 0, 0.6]) { ctx.beginPath(); ctx.moveTo(X(x + dx), Y(y)); ctx.lineTo(X(x + dx * 1.3), Y(y - 1.3)); ctx.stroke(); }
+  }
+  const DECOR = [
+    ['tree', 3, 36, 1.1], ['tree', 87, 36, 1.0], ['tree', 3.5, 126, 1.05], ['tree', 86.5, 124, 1.15],
+    ['rock', 4, 66], ['rock', 86, 58], ['rock', 3.5, 100], ['rock', 86.5, 110],
+    ['flower', 2, 48, '#E5679A'], ['flower', 88, 72, '#F2C14E'], ['flower', 3, 88, '#8A6AE8'], ['flower', 87, 96, '#E5679A'], ['flower', 2.5, 116, '#F2C14E'], ['flower', 88, 120, '#8A6AE8'],
+    ['tuft', 5, 42], ['tuft', 85, 50], ['tuft', 5, 80], ['tuft', 85, 86], ['tuft', 5, 120], ['tuft', 85, 128], ['tuft', 2, 30], ['tuft', 88, 136],
+    ['bush', 9, 10], ['bush', 81, 10], ['bush', 10, 151], ['bush', 80, 151],
+  ];
+  function drawDecor(ctx, X, Y, SC) {
+    for (const d of DECOR) {
+      if (d[0] === 'tree') tree(ctx, X, Y, SC, d[1], d[2], d[3]);
+      else if (d[0] === 'rock') rock(ctx, X, Y, SC, d[1], d[2]);
+      else if (d[0] === 'flower') flower(ctx, X, Y, SC, d[1], d[2], d[3]);
+      else if (d[0] === 'tuft') tuft(ctx, X, Y, SC, d[1], d[2]);
+      else bush(ctx, X, Y, SC, d[1], d[2]);
+    }
   }
 
   function drawRoad(ctx, X, Y, SC) {
@@ -74229,7 +74279,9 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     const race = G.race[side];
     const body = race.castleColor || '#8A8A92';
     const accent = (race.palette && race.palette.main) || (side === 'p' ? '#3E7BDA' : '#E5423B');
-    const w = CASTLE_W, h = CASTLE_H, cx = c.x, cy = c.y;
+    const w = CASTLE_W, h = CASTLE_H, cy = c.y;
+    const shk = st.shake > 0 ? Math.sin((typeof performance !== 'undefined' ? performance.now() : 0) / 16) * st.shake * 2.2 : 0;
+    const cx = c.x + shk;
     ctx.save();
     if (st.hit > 0) st.hit -= 0.016;
     // тень-платформа
@@ -74501,6 +74553,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     // выпад при атаке — лёгкое смещение к врагу
     let ax = u.x, ay = u.y;
     if (!u.dead && u.atkAnim > 0 && !fusing) ay += dir * r * 0.5 * (u.atkAnim / 0.2);
+    else if (!u.dead && !fusing && (u.phase === 'march' || u.phase === 'approach')) ay += Math.sin(now * 9 + u.uid * 1.7) * r * 0.12; // покачивание при ходьбе
 
     ctx.save();
     ctx.globalAlpha = u.dead ? Math.max(0, u.dieT / 0.28) : 1;
@@ -74620,6 +74673,11 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
       ctx.fillStyle = '#E04B3C'; ctx.beginPath(); ctx.moveTo(SC(2.2), 0); ctx.lineTo(SC(1), -SC(0.9)); ctx.lineTo(SC(1), SC(0.9)); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#FFB020'; ctx.beginPath(); ctx.moveTo(-SC(2.2), 0); ctx.lineTo(-SC(3.4), -SC(0.7)); ctx.lineTo(-SC(3.4), SC(0.7)); ctx.closePath(); ctx.fill();
       ctx.restore();
+    } else if (e.kind === 'dmgnum') {
+      const oy = (e.dir || -1) * (3 + p * 7);
+      ctx.globalAlpha = 1 - p * p; ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(10, SC(4.2))}px system-ui`;
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText('−' + e.val, X(e.x) + 1, Y(e.y + oy) + 1);
+      ctx.fillStyle = '#FF6B5A'; ctx.fillText('−' + e.val, X(e.x), Y(e.y + oy));
     } else if (e.kind === 'blast') {
       ctx.globalAlpha = (1 - p) * 0.9; const rr = e.r * p;
       const g2 = ctx.createRadialGradient(X(e.x), Y(e.y), SC(rr * 0.2), X(e.x), Y(e.y), SC(rr));
@@ -74750,23 +74808,33 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
   }
 
   function previewSVG(race) {
-    const p = race.palette;
-    const unit = (x, col, shape) => {
-      if (shape === 'square') return `<rect x="${x - 7}" y="83" width="14" height="14" rx="2" fill="${col}" stroke="#0b0b12" stroke-width="1.5"/>`;
-      if (shape === 'triangle') return `<path d="M${x} 82 L${x + 8} 98 L${x - 8} 98 Z" fill="${col}" stroke="#0b0b12" stroke-width="1.5"/>`;
-      if (shape === 'diamond') return `<path d="M${x} 82 L${x + 8} 90 L${x} 98 L${x - 8} 90 Z" fill="${col}" stroke="#0b0b12" stroke-width="1.5"/>`;
-      return `<circle cx="${x}" cy="90" r="8" fill="${col}" stroke="#0b0b12" stroke-width="1.5"/>`;
+    const p = race.palette, body = race.castleColor || '#8A8A92', acc = p.main, dark = race.id === 'undead';
+    const units = race.buildOrder.filter(id => race.buildings[id].kind === 'unit').slice(0, 4).map(id => race.buildings[id].unit);
+    const fig = (x, u) => {
+      const c = u.color, robo = u.sprite === 'robot';
+      const comb = u.sprite === 'chicken' ? `<path d="M${x - 3} 73 q1.5 -4 3 -1 q1.5 -3 3 1 z" fill="#E5423B"/><path d="M${x + 3} 77 l4 1 l-4 1 z" fill="#F2A33A"/>` : '';
+      const hat = u.sprite === 'witch' ? `<path d="M${x - 6} 72 l12 0 l-4 -12 z" fill="${shade(c, -16)}"/>` : '';
+      return `<g>
+        <ellipse cx="${x}" cy="93" rx="8" ry="2.6" fill="rgba(0,0,0,.18)"/>
+        <ellipse cx="${x}" cy="85" rx="7" ry="8" fill="${c}" stroke="rgba(0,0,0,.28)" stroke-width="1.2"/>
+        <circle cx="${x}" cy="75" r="5.4" fill="${robo ? '#C7D0DA' : c}" stroke="rgba(0,0,0,.28)" stroke-width="1.2"/>
+        <circle cx="${x - 2}" cy="74.5" r="1.3" fill="#1b2026"/><circle cx="${x + 2}" cy="74.5" r="1.3" fill="#1b2026"/>
+        ${comb}${hat}
+      </g>`;
     };
-    const combat = race.buildOrder.filter(id => race.buildings[id].kind === 'unit').slice(0, 4).map(id => race.buildings[id].unit);
-    let us = ''; const xs = [40, 80, 120, 160];
-    combat.forEach((u, i) => { us += unit(xs[i], u.color, u.shape); });
-    return `<svg viewBox="0 0 200 110" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
-      <ellipse cx="100" cy="62" rx="60" ry="10" fill="rgba(0,0,0,.25)"/>
-      <rect x="62" y="18" width="76" height="42" rx="4" fill="${race.castleColor}"/>
-      <rect x="62" y="12" width="12" height="8" fill="${p.dark}"/><rect x="82" y="12" width="12" height="8" fill="${p.dark}"/><rect x="106" y="12" width="12" height="8" fill="${p.dark}"/><rect x="126" y="12" width="12" height="8" fill="${p.dark}"/>
-      <rect x="92" y="38" width="16" height="22" rx="2" fill="${p.dark}"/>
-      <rect x="74" y="30" width="10" height="10" fill="rgba(255,255,255,.5)"/><rect x="116" y="30" width="10" height="10" fill="rgba(255,255,255,.5)"/>
-      ${us}
+    let figs = ''; const xs = [50, 82, 118, 150]; units.forEach((u, i) => { if (xs[i] != null) figs += fig(xs[i], u); });
+    return `<svg viewBox="0 0 200 118" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+      <defs><radialGradient id="pvgrass" cx="50%" cy="38%" r="72%"><stop offset="0%" stop-color="#8FCB45"/><stop offset="100%" stop-color="#69A52B"/></radialGradient></defs>
+      <ellipse cx="100" cy="98" rx="94" ry="19" fill="url(#pvgrass)"/>
+      <ellipse cx="100" cy="60" rx="46" ry="7" fill="rgba(0,0,0,.18)"/>
+      <rect x="60" y="24" width="12" height="34" rx="2" fill="${shade(body, -12)}"/><rect x="128" y="24" width="12" height="34" rx="2" fill="${shade(body, -12)}"/>
+      <path d="M60 25 l6 -10 l6 10 z" fill="${acc}"/><path d="M128 25 l6 -10 l6 10 z" fill="${acc}"/>
+      <rect x="74" y="20" width="52" height="38" rx="3" fill="${body}"/>
+      <rect x="76" y="14" width="8" height="7" fill="${shade(body, -16)}"/><rect x="90" y="14" width="8" height="7" fill="${shade(body, -16)}"/><rect x="102" y="14" width="8" height="7" fill="${shade(body, -16)}"/><rect x="116" y="14" width="8" height="7" fill="${shade(body, -16)}"/>
+      <rect x="92" y="38" width="16" height="20" rx="2" fill="${shade(body, -32)}"/><rect x="95" y="41" width="10" height="17" rx="2" fill="${acc}"/>
+      <line x1="100" y1="14" x2="100" y2="4" stroke="#8a7d66" stroke-width="1.4"/><path d="M100 4 l9 3 l-9 3 z" fill="${acc}"/>
+      <circle cx="100" cy="30" r="4.4" fill="${dark ? '#EDE9DB' : '#FFD60A'}"/>${dark ? `<circle cx="98.3" cy="29.5" r="1" fill="#262626"/><circle cx="101.7" cy="29.5" r="1" fill="#262626"/>` : `<circle cx="100" cy="30" r="1.8" fill="${shade(acc, -20)}"/>`}
+      ${figs}
     </svg>`;
   }
 

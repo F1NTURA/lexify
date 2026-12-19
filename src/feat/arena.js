@@ -182,7 +182,7 @@
       hp: udef.hp * um, maxHp: udef.hp * um, dmg: udef.dmg * um,
       speed: udef.speed, atkSpeed: udef.atkSpeed, range: udef.range,
       aoe: udef.aoe || 0, lifesteal: udef.lifesteal || 0,
-      color: udef.color, shape: udef.shape, sz: udef.sz * (g.B.unitScale || 1),
+      color: udef.color, shape: udef.shape, sprite: udef.sprite || null, sz: udef.sz * (g.B.unitScale || 1),
       phase: 'approach', atkCd: 0,
       summonT: udef.special === 'summon' ? (udef.summonEvery || 6) : 0,
       summonUnit: udef.summonUnit || null,
@@ -1038,28 +1038,69 @@
     pill(ctx, X, Y, SC, cx, by, Math.ceil(st.hp) + ' / ' + st.max, side === 'p' ? '#34C759' : '#E5423B', st.hp / st.max);
   }
 
+  function chimneySmoke(ctx, SC, t, x, y) {
+    for (let i = 0; i < 3; i++) {
+      const p = ((t * 0.55 + i * 0.34) % 1);
+      ctx.globalAlpha = (1 - p) * 0.5;
+      ctx.fillStyle = '#eef2f5';
+      ctx.beginPath(); ctx.arc(x + Math.sin((p + i) * 3) * SC(0.5), y - SC(0.8) - p * SC(4.2), SC(0.7 + p * 0.9), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawBuilding(ctx, X, Y, SC, b) {
     const s = b.slot, col = b.def.color, w = SLOT_SZ - 1.2, h = SLOT_SZ - 1.2;
     const grow = b.born > 0 ? (1 - b.born / 0.4) : 1;
     const k = 0.5 + 0.5 * grow;
+    const dark = b.race && b.race.id === 'undead';
+    const stone = dark ? '#6E6270' : '#D9C7A6', stoneSh = dark ? '#524857' : '#B79C74';
+    const roof = col, isTower = b.def.shape === 'tower';
+    const produces = b.def.kind === 'unit' || b.def.kind === 'lumber' || b.def.id === 'forge' || b.def.id === 'factory';
+    const now2 = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     ctx.save();
     ctx.translate(X(s.x), Y(s.y)); ctx.scale(k, k);
     // мягкая тень
-    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(0, SC(h / 2 + 0.6), SC(w / 2 + 0.6), SC(2.1), 0, 0, 7); ctx.fill();
-    // корпус (вертикальный градиент для объёма)
-    const bg = ctx.createLinearGradient(0, -SC(h / 2), 0, SC(h / 2));
-    bg.addColorStop(0, shade(col, 26)); bg.addColorStop(1, shade(col, -16));
-    ctx.fillStyle = bg; roundRect(ctx, -SC(w / 2), -SC(h / 2), SC(w), SC(h), SC(1.4)); ctx.fill();
-    // крыша/деталь по форме
-    ctx.fillStyle = shade(col, -22);
-    if (b.def.shape === 'tower') { ctx.fillRect(-SC(w / 2), -SC(h / 2), SC(w), SC(2)); ctx.fillRect(-SC(1), -SC(h / 2 + 3), SC(2), SC(3)); }
-    else if (b.def.shape === 'house') { ctx.beginPath(); ctx.moveTo(-SC(w / 2), -SC(h / 2)); ctx.lineTo(0, -SC(h / 2 + 3.5)); ctx.lineTo(SC(w / 2), -SC(h / 2)); ctx.closePath(); ctx.fill(); }
-    else { ctx.beginPath(); ctx.moveTo(-SC(w / 2), -SC(h / 2)); ctx.lineTo(0, -SC(h / 2 + 3)); ctx.lineTo(SC(w / 2), -SC(h / 2)); ctx.closePath(); ctx.fill(); }
-    // окно/дверь
-    ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillRect(-SC(1.4), -SC(0.5), SC(2.8), SC(2.4));
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, SC(h / 2 + 0.6), SC(w / 2 + 0.8), SC(2.1), 0, 0, 7); ctx.fill();
+
+    if (isTower) {
+      const tw = w * 0.64;
+      const tg = ctx.createLinearGradient(-SC(tw / 2), 0, SC(tw / 2), 0);
+      tg.addColorStop(0, stoneSh); tg.addColorStop(.5, stone); tg.addColorStop(1, stoneSh);
+      ctx.fillStyle = tg; roundRect(ctx, -SC(tw / 2), -SC(h / 2) + SC(1), SC(tw), SC(h - 1), SC(1.2)); ctx.fill();
+      ctx.fillStyle = stoneSh;
+      for (let i = 0; i < 3; i++) ctx.fillRect(-SC(tw / 2) + i * SC(tw / 3) + SC(0.2), -SC(h / 2) + SC(0.4), SC(tw / 3 - 0.6), SC(1.5));
+      if (b.def.id === 'rocket') {
+        ctx.fillStyle = '#E04B3C'; ctx.beginPath(); ctx.moveTo(0, -SC(h / 2) - SC(3)); ctx.lineTo(SC(1.7), -SC(h / 2) + SC(0.8)); ctx.lineTo(-SC(1.7), -SC(h / 2) + SC(0.8)); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f4f4f4'; ctx.fillRect(-SC(0.4), -SC(h / 2) - SC(1.6), SC(0.8), SC(1.6));
+      } else {
+        ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(0, -SC(h / 2) - SC(2.8)); ctx.lineTo(SC(tw / 2 + 0.5), -SC(h / 2) + SC(0.8)); ctx.lineTo(-SC(tw / 2 - 0.5), -SC(h / 2) + SC(0.8)); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = dark ? '#C23A54' : 'rgba(255,220,120,.95)'; roundRect(ctx, -SC(1), -SC(0.8), SC(2), SC(3), SC(0.8)); ctx.fill();
+      if (produces) chimneySmoke(ctx, SC, now2, SC(tw / 2 - 0.6), -SC(h / 2));
+    } else {
+      const wallTop = -SC(h / 2) + SC(2.4);
+      const wbody = ctx.createLinearGradient(0, wallTop, 0, SC(h / 2));
+      wbody.addColorStop(0, stone); wbody.addColorStop(1, stoneSh);
+      // труба за крышей
+      if (produces) { ctx.fillStyle = stoneSh; roundRect(ctx, SC(w / 2 - 2.6), -SC(h / 2) - SC(0.4), SC(1.5), SC(3), SC(0.3)); ctx.fill(); }
+      ctx.fillStyle = wbody; roundRect(ctx, -SC(w / 2), wallTop, SC(w), SC(h) - SC(2.4), SC(1.2)); ctx.fill();
+      // крыша двускатная с навесом
+      ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(-SC(w / 2 + 0.9), wallTop + SC(0.4)); ctx.lineTo(0, -SC(h / 2) - SC(2.4)); ctx.lineTo(SC(w / 2 + 0.9), wallTop + SC(0.4)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = shade(roof, -22); ctx.beginPath(); ctx.moveTo(SC(w / 2 + 0.9), wallTop + SC(0.4)); ctx.lineTo(0, -SC(h / 2) - SC(2.4)); ctx.lineTo(0, wallTop + SC(0.4)); ctx.closePath(); ctx.fill();
+      // дверь
+      ctx.fillStyle = dark ? '#2a1420' : '#6B4A2A'; roundRect(ctx, -SC(1.3), SC(h / 2) - SC(3.2), SC(2.6), SC(3.2), SC(0.8)); ctx.fill();
+      // окна светятся
+      ctx.fillStyle = 'rgba(255,214,120,.95)';
+      roundRect(ctx, SC(0.7), wallTop + SC(0.7), SC(1.7), SC(1.7), SC(0.4)); ctx.fill();
+      roundRect(ctx, -SC(2.4), wallTop + SC(0.7), SC(1.7), SC(1.7), SC(0.4)); ctx.fill();
+      // эмблема на фронтоне (череп/шестерёнка)
+      if (dark) { ctx.fillStyle = '#EDE9DB'; ctx.beginPath(); ctx.arc(0, -SC(h / 2) + SC(0.1), SC(1), 0, 7); ctx.fill(); ctx.fillStyle = '#262626'; ctx.beginPath(); ctx.arc(-SC(0.4), -SC(h / 2), SC(0.3), 0, 7); ctx.arc(SC(0.4), -SC(h / 2), SC(0.3), 0, 7); ctx.fill(); }
+      else { ctx.fillStyle = '#FFD60A'; ctx.beginPath(); ctx.arc(0, -SC(h / 2) + SC(0.1), SC(0.9), 0, 7); ctx.fill(); ctx.fillStyle = shade(roof, -18); ctx.beginPath(); ctx.arc(0, -SC(h / 2) + SC(0.1), SC(0.4), 0, 7); ctx.fill(); }
+      if (produces) chimneySmoke(ctx, SC, now2, SC(w / 2 - 1.85), -SC(h / 2) - SC(0.4));
+    }
     // уровень (пипсы)
     ctx.fillStyle = '#FFD60A';
-    for (let i = 0; i <= b.level; i++) ctx.fillRect(-SC(w / 2) + SC(0.6) + i * SC(1.8), SC(h / 2) - SC(1.6), SC(1.2), SC(1.2));
+    for (let i = 0; i <= b.level; i++) { ctx.beginPath(); ctx.arc(-SC(w / 2) + SC(1) + i * SC(1.8), SC(h / 2) - SC(0.9), SC(0.7), 0, 7); ctx.fill(); }
     ctx.restore();
 
     // HP если повреждено
@@ -1076,6 +1117,84 @@
       // таймер спавна (пилюля 0:09 над домиком)
       const left = Math.max(0, Math.ceil(b.prodTimer));
       tagPill(ctx, X, Y, SC, s.x, s.y - (SLOT_SZ / 2) - 2.6, '0:' + (left < 10 ? '0' + left : left));
+    }
+  }
+
+  /* ---------- персонажи (мультяшки на канвасе, по u.sprite) ---------- */
+  function drawChar(ctx, X, Y, SC, u, ax, ay, r, col, dir, teamCol) {
+    const cx = X(ax), cy = Y(ay), s = SC(r), C = col, fwd = dir;
+    const sp = u.sprite || '';
+    const disc = (dx, dy, rr, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx + dx * s, cy + dy * s, rr * s, 0, 7); ctx.fill(); };
+    const oval = (dx, dy, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(cx + dx * s, cy + dy * s, rx * s, ry * s, 0, 0, 7); ctx.fill(); };
+    const box = (dx, dy, w, h, c, rad) => { ctx.fillStyle = c; roundRect(ctx, cx + (dx - w / 2) * s, cy + (dy - h / 2) * s, w * s, h * s, (rad == null ? 0.15 : rad) * s); ctx.fill(); };
+    const line = (x1, y1, x2, y2, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = Math.max(1, w * s); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx + x1 * s, cy + y1 * s); ctx.lineTo(cx + x2 * s, cy + y2 * s); ctx.stroke(); };
+    const tri = (p, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(cx + p[0] * s, cy + p[1] * s); for (let i = 2; i < p.length; i += 2) ctx.lineTo(cx + p[i] * s, cy + p[i + 1] * s); ctx.closePath(); ctx.fill(); };
+
+    if (sp === 'chicken') {
+      oval(0, 0.18, 0.74, 0.66, C);
+      disc(0, -0.5, 0.46, C);
+      disc(-0.05, -0.92, 0.12, '#E5423B'); disc(0.12, -0.88, 0.11, '#E5423B'); tri([-0.12, -0.78, 0.18, -0.78, 0.03, -1.0], '#E5423B');
+      tri([-0.12, -0.5, 0.12, -0.5, 0, -0.5 + fwd * 0.42], '#F2A33A');
+      disc(0.04, -0.56, 0.1, '#222');
+      box(0, 0.32, 0.6, 0.44, '#C0392B', 0.1); box(0, 0.32, 0.6, 0.14, '#8f2a20', 0.05); line(0.22, 0.14, 0.34, -0.02, '#F7D154', 0.09);
+      line(-0.18, 0.78, -0.18, 1.04, '#F2A33A', 0.13); line(0.18, 0.78, 0.18, 1.04, '#F2A33A', 0.13);
+    } else if (sp === 'horse') {
+      oval(0, 0.22, 0.82, 0.58, C);
+      line(-0.3, 0.74, -0.3, 1.02, shade(C, -26), 0.14); line(0.3, 0.74, 0.3, 1.02, shade(C, -26), 0.14);
+      box(0, 0.16, 0.72, 0.32, teamCol, 0.12); disc(0, 0.16, 0.12, '#FFD60A');
+      disc(0, -0.28, 0.4, C); oval(0, -0.1, 0.3, 0.34, C);
+      tri([-0.22, -0.56, -0.06, -0.56, -0.15, -0.84], shade(C, -18)); tri([0.22, -0.56, 0.06, -0.56, 0.15, -0.84], shade(C, -18));
+      box(-0.26, -0.22, 0.18, 0.66, shade(C, -30), 0.08);
+      disc(0.12, -0.28, 0.08, '#222');
+    } else if (sp === 'gunner') {
+      box(-0.5, 0.22, 0.2, 0.42, shade(C, -14), 0.2); box(0.5, 0.22, 0.2, 0.42, shade(C, -14), 0.2);
+      box(0, 0.32, 0.9, 0.82, C, 0.3);
+      line(0.14, 0.22, 0.14, 0.22 + fwd * 0.9, '#2a2f36', 0.2); box(0.14, 0.24, 0.32, 0.26, '#3a4049', 0.12);
+      box(0, -0.42, 0.78, 0.58, shade(C, 12), 0.3);
+      box(-0.12, -0.42, 0.52, 0.2, '#15201f', 0.08); disc(0.02, -0.42, 0.12, '#FFE14D');
+    } else if (sp === 'robot') {
+      box(-0.64, 0.2, 0.3, 0.62, shade(C, -12), 0.2); box(0.64, 0.2, 0.3, 0.62, shade(C, -12), 0.2);
+      box(0, 0.32, 1.08, 0.94, C, 0.26);
+      box(0, 0.34, 0.5, 0.5, shade(C, -20), 0.12); disc(0, 0.34, 0.17, '#FFD60A'); disc(0, 0.34, 0.08, '#8a6a00');
+      box(0, -0.5, 0.84, 0.68, shade(C, 12), 0.26);
+      box(-0.16, -0.5, 0.56, 0.22, '#15191f', 0.08); disc(0.04, -0.5, 0.11, '#FFE14D');
+      line(0.26, -0.84, 0.26, -1.06, shade(C, -6), 0.08); disc(0.26, -1.08, 0.08, '#E5423B');
+    } else if (sp === 'skeleton') {
+      line(0.52, 0.4, 0.74, -0.62, '#C7CDD6', 0.17); box(0.55, 0.42, 0.42, 0.14, '#8a6b45', 0.05);
+      box(0, 0.34, 0.86, 0.82, '#CFCABA', 0.34);
+      line(-0.24, 0.12, -0.24, 0.56, '#9c978a', 0.1); line(0, 0.08, 0, 0.6, '#9c978a', 0.1); line(0.24, 0.12, 0.24, 0.56, '#9c978a', 0.1);
+      disc(0, -0.55, 0.6, '#EDE9DB'); oval(0, -0.36, 0.48, 0.26, '#EDE9DB');
+      disc(-0.22, -0.6, 0.16, '#262626'); disc(0.22, -0.6, 0.16, '#262626');
+      box(0, -0.32, 0.34, 0.14, '#b7b2a3', 0.04);
+    } else if (sp === 'zombie') {
+      box(-0.5, 0.26, 0.22, 0.52, shade(C, -14), 0.2); box(0.52, 0.28, 0.22, 0.52, shade(C, -14), 0.2);
+      box(0, 0.34, 0.98, 0.9, C, 0.3);
+      disc(0.22, 0.4, 0.12, shade(C, -20));
+      disc(0, -0.42, 0.52, shade(C, 8));
+      disc(-0.2, -0.46, 0.15, '#f4f4f4'); disc(-0.2, -0.46, 0.07, '#222');
+      line(0.1, -0.56, 0.32, -0.4, '#1c3a18', 0.12); line(0.32, -0.56, 0.1, -0.4, '#1c3a18', 0.12);
+      line(-0.18, -0.2, 0.18, -0.2, '#1c3a18', 0.1);
+    } else if (sp === 'vampire') {
+      tri([-0.72, -0.28, 0.72, -0.28, 0, 1.18], '#170f15'); tri([-0.44, -0.2, 0.44, -0.2, 0, 0.92], shade(C, -28));
+      box(0, 0.34, 0.68, 0.84, C, 0.3);
+      tri([-0.5, -0.12, -0.04, -0.52, -0.12, 0.12], '#170f15'); tri([0.5, -0.12, 0.04, -0.52, 0.12, 0.12], '#170f15');
+      disc(0, -0.54, 0.42, '#EAE2E4');
+      tri([-0.44, -0.72, 0.44, -0.72, 0, -0.48], '#170f15');
+      disc(-0.16, -0.56, 0.08, '#C23A54'); disc(0.16, -0.56, 0.08, '#C23A54');
+      tri([-0.1, -0.4, -0.02, -0.4, -0.06, -0.28], '#fff'); tri([0.1, -0.4, 0.02, -0.4, 0.06, -0.28], '#fff');
+    } else if (sp === 'witch') {
+      line(0.5, 0.62, 0.56, -0.56, '#6a4a2a', 0.12);
+      box(0, 0.4, 0.8, 0.78, C, 0.3);
+      disc(0, -0.34, 0.4, '#E6D9C2');
+      disc(-0.14, -0.37, 0.07, '#222'); disc(0.14, -0.37, 0.07, '#222');
+      box(0, -0.58, 0.98, 0.16, shade(C, -26), 0.08);
+      tri([-0.5, -0.6, 0.5, -0.6, 0.16, -1.24], shade(C, -16));
+      disc(0.16, -1.24, 0.07, '#FFD60A');
+      disc(0.57, -0.62, 0.19, '#C58BFF'); disc(0.57, -0.62, 0.09, '#fff');
+    } else {
+      // запасной вид (будущие расы без sprite): форма с бликом
+      ctx.fillStyle = C; drawShape(ctx, X, Y, SC, u.shape, ax, ay, r, null);
+      ctx.save(); ctx.globalAlpha *= 0.5; disc(-0.28, -0.32, 0.34, shade(u.color, 55)); ctx.restore();
     }
   }
 
@@ -1120,24 +1239,19 @@
       ctx.globalAlpha = u.dead ? 0 : 1;
     }
 
-    // кольцо стороны (контур-подложка)
-    ctx.fillStyle = u.side === 'p' ? '#2E6BE6' : (G.race.e.palette ? G.race.e.palette.main : '#E5383B');
-    drawShape(ctx, X, Y, SC, 'circle', ax, ay, (r + 0.9) * k, null);
-    // тело
-    ctx.fillStyle = col;
-    drawShape(ctx, X, Y, SC, u.shape, ax, ay, r * k, null);
-    // блик сверху (объём)
-    if (!u.dead) {
-      ctx.globalAlpha = (u.dead ? 0 : 1) * 0.5;
-      ctx.fillStyle = shade(typeof col === 'string' && col[0] === '#' && col.length === 7 ? col : u.color, 55);
-      ctx.beginPath(); ctx.arc(X(ax - r * 0.28), Y(ay - r * 0.32), SC(r * 0.34 * k), 0, 7); ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-    // ролевая деталь: ствол у стрелка/ведьмы, «глаз»-искра у камикадзе
-    if (!u.dead && (u.special === 'ranged' || u.special === 'summon' || u.range > 12)) {
-      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = Math.max(1, SC(0.8));
-      ctx.beginPath(); ctx.moveTo(X(ax), Y(ay)); ctx.lineTo(X(ax), Y(ay + dir * r * 1.15 * k)); ctx.stroke();
-    }
+    // цветной «пол»-диск стороны (чтобы различать команды)
+    const teamCol = u.side === 'p' ? '#2E6BE6' : (G.race.e.palette ? G.race.e.palette.main : '#E5383B');
+    const curAlpha = u.dead ? Math.max(0, u.dieT / 0.28) : 1;
+    ctx.globalAlpha = curAlpha * 0.5;
+    ctx.fillStyle = teamCol; ctx.beginPath(); ctx.ellipse(X(ax), Y(ay + r * 0.78), SC(r * 0.98 * k), SC(r * 0.4 * k), 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = curAlpha;
+    // персонаж по спрайту (визуально крупнее footprint — коллизии/спейсинг не меняются)
+    // тёмная контур-обводка (как «стикер»), чтобы силуэт читался на светлой дороге
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.max(1.5, SC(0.55));
+    drawChar(ctx, X, Y, SC, u, ax, ay, r * k * 1.2, col, dir, teamCol);
+    ctx.restore();
+    ctx.globalAlpha = curAlpha;
     if (fusing) {
       ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.6 + 0.4 * blink;
       ctx.beginPath(); ctx.arc(X(ax), Y(ay), SC(r * 0.3 * (0.6 + blink)), 0, 7); ctx.fill();

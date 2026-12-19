@@ -24,7 +24,7 @@
     slotsPerBlock: 10,      // 10 слотов слева + 10 справа от дороги = 20 на сторону
     unitCap: 120,           // предохранитель по числу юнитов на сторону
     // --- визуальный масштаб боя (НЕ влияет на hp/dmg/range — только размер/коллизия/очередь) ---
-    unitScale: 0.42,        // множитель к базовому sz юнита при спавне (меньше = мельче бойцы)
+    unitScale: 0.5,         // множитель к базовому sz юнита при спавне (меньше = мельче бойцы)
     unitSpacing: 1.05,      // интервал в очереди на дороге = sz*unitSpacing + unitGap
     unitGap: 1.4,           // добавочный зазор между бойцами в колонне
     laneSpread: 5.5,        // половина разброса бойцов поперёк дороги (field-units)
@@ -71,28 +71,28 @@
         id: 'coop', name: 'Курятник', group: 'combat', kind: 'unit', icon: 'star', color: '#E8C33A', shape: 'triangle',
         desc: 'Курица-камикадзе: быстрая, взрывается при столкновении.',
         unitName: 'Курица', cost: { gold: 60, wood: 0 },
-        unit: { role: 'камикадзе', type: 'ground', hp: 40, dmg: 80, speed: 23, atkSpeed: 1.0, range: 5, special: 'kamikaze', aoe: 9, color: '#E8C33A', shape: 'triangle', sz: 11 },
+        unit: { role: 'камикадзе', type: 'ground', hp: 40, dmg: 80, speed: 23, atkSpeed: 1.0, range: 5, special: 'kamikaze', aoe: 9, color: '#F2F2F2', shape: 'triangle', sprite: 'chicken', sz: 11 },
         levels: [L(2, 120, 4.0, 1.00, 0, 0), L(4, 180, 3.2, 1.25, 70, 8), L(6, 260, 2.6, 1.55, 140, 12)],
       },
       stable: {
         id: 'stable', name: 'Конюшня', group: 'combat', kind: 'unit', icon: 'flag', color: '#C98A4B', shape: 'diamond',
         desc: 'Боевой конь: быстрый ближний боец.',
         unitName: 'Конь', cost: { gold: 90, wood: 5 },
-        unit: { role: 'ближний', type: 'ground', hp: 170, dmg: 30, speed: 18, atkSpeed: 1.1, range: 6, special: null, color: '#C98A4B', shape: 'diamond', sz: 13 },
+        unit: { role: 'ближний', type: 'ground', hp: 170, dmg: 30, speed: 18, atkSpeed: 1.1, range: 6, special: null, color: '#C98A4B', shape: 'diamond', sprite: 'horse', sz: 13 },
         levels: [L(2, 160, 6.0, 1.00, 0, 0), L(4, 240, 5.0, 1.25, 90, 10), L(6, 340, 4.2, 1.55, 180, 14)],
       },
       barracks: {
         id: 'barracks', name: 'Казарма', group: 'combat', kind: 'unit', icon: 'target', color: '#5BC0A8', shape: 'square',
         desc: 'Стрелок: бьёт издалека, слаб в ближнем бою.',
         unitName: 'Стрелок', cost: { gold: 110, wood: 8 },
-        unit: { role: 'дальний', type: 'ground', hp: 95, dmg: 26, speed: 10, atkSpeed: 0.95, range: 30, special: 'ranged', color: '#5BC0A8', shape: 'square', sz: 12 },
+        unit: { role: 'дальний', type: 'ground', hp: 95, dmg: 26, speed: 10, atkSpeed: 0.95, range: 30, special: 'ranged', color: '#5BC0A8', shape: 'square', sprite: 'gunner', sz: 12 },
         levels: [L(2, 120, 6.5, 1.00, 0, 0), L(4, 180, 5.4, 1.25, 110, 11), L(6, 250, 4.6, 1.55, 220, 15)],
       },
       factory: {
         id: 'factory', name: 'Завод роботов', group: 'combat', kind: 'unit', icon: 'robot', color: '#7F8CA0', shape: 'square',
         desc: 'Робот-танк: много HP, медленный, держит удар.',
         unitName: 'Робот', cost: { gold: 170, wood: 20 },
-        unit: { role: 'танк', type: 'ground', hp: 560, dmg: 46, speed: 6, atkSpeed: 1.25, range: 7, special: null, color: '#7F8CA0', shape: 'square', sz: 17 },
+        unit: { role: 'танк', type: 'ground', hp: 560, dmg: 46, speed: 6, atkSpeed: 1.25, range: 7, special: null, color: '#8794A6', shape: 'square', sprite: 'robot', sz: 17 },
         levels: [L(2, 260, 9.0, 1.00, 0, 0), L(4, 380, 7.6, 1.25, 170, 14), L(6, 520, 6.6, 1.55, 340, 18)],
       },
       lumber: {
@@ -140,29 +140,29 @@
         id: 'graveyard', name: 'Кладбище', group: 'combat', kind: 'unit', icon: 'sword', color: '#C7C3B8', shape: 'triangle',
         desc: 'Скелет: дешёвый и быстрый, давит числом.',
         unitName: 'Скелет', cost: { gold: 55, wood: 0 },
-        unit: { role: 'ближний', type: 'ground', hp: 65, dmg: 18, speed: 14, atkSpeed: 1.0, range: 5, special: null, color: '#D7D3C6', shape: 'triangle', sz: 11 },
+        unit: { role: 'ближний', type: 'ground', hp: 65, dmg: 18, speed: 14, atkSpeed: 1.0, range: 5, special: null, color: '#E4E0D2', shape: 'triangle', sprite: 'skeleton', sz: 11 },
         levels: [L(2, 120, 3.6, 1.00, 0, 0), L(4, 180, 3.0, 1.25, 65, 8), L(6, 250, 2.5, 1.55, 130, 12)],
       },
       crypt: {
         id: 'crypt', name: 'Склеп', group: 'combat', kind: 'unit', icon: 'shield', color: '#6E8C5A', shape: 'square',
         desc: 'Зомби: живучий и медленный, идёт напролом.',
         unitName: 'Зомби', cost: { gold: 120, wood: 10 },
-        unit: { role: 'танк', type: 'ground', hp: 440, dmg: 36, speed: 5, atkSpeed: 1.3, range: 6, special: null, color: '#6E8C5A', shape: 'square', sz: 16 },
+        unit: { role: 'танк', type: 'ground', hp: 440, dmg: 36, speed: 5, atkSpeed: 1.3, range: 6, special: null, color: '#7CA05F', shape: 'square', sprite: 'zombie', sz: 16 },
         levels: [L(2, 240, 8.5, 1.00, 0, 0), L(4, 360, 7.2, 1.25, 130, 14), L(6, 500, 6.2, 1.55, 260, 18)],
       },
       manor: {
         id: 'manor', name: 'Особняк вампиров', group: 'combat', kind: 'unit', icon: 'flame', color: '#B0324A', shape: 'diamond',
         desc: 'Вампир: лечится при каждой атаке (вампиризм).',
         unitName: 'Вампир', cost: { gold: 150, wood: 14 },
-        unit: { role: 'ближний', type: 'ground', hp: 210, dmg: 48, speed: 12, atkSpeed: 1.0, range: 7, special: 'lifesteal', lifesteal: 0.6, color: '#B0324A', shape: 'diamond', sz: 14 },
+        unit: { role: 'ближний', type: 'ground', hp: 210, dmg: 48, speed: 12, atkSpeed: 1.0, range: 7, special: 'lifesteal', lifesteal: 0.6, color: '#C23A54', shape: 'diamond', sprite: 'vampire', sz: 14 },
         levels: [L(2, 180, 7.5, 1.00, 0, 0), L(4, 260, 6.4, 1.25, 150, 13), L(6, 360, 5.6, 1.55, 300, 17)],
       },
       witch: {
         id: 'witch', name: 'Хижина ведьмы', group: 'combat', kind: 'unit', icon: 'wand', color: '#7A4FA8', shape: 'square',
         desc: 'Ведьма: бьёт издалека и призывает скелетов.',
         unitName: 'Ведьма', cost: { gold: 180, wood: 22 },
-        unit: { role: 'призыватель', type: 'ground', hp: 120, dmg: 24, speed: 9, atkSpeed: 1.1, range: 26, special: 'summon', summonEvery: 6, color: '#9A5FC8', shape: 'square', sz: 13,
-                summonUnit: { role: 'ближний', type: 'ground', hp: 45, dmg: 14, speed: 15, atkSpeed: 1.0, range: 5, special: null, color: '#D7D3C6', shape: 'triangle', sz: 9 } },
+        unit: { role: 'призыватель', type: 'ground', hp: 120, dmg: 24, speed: 9, atkSpeed: 1.1, range: 26, special: 'summon', summonEvery: 6, color: '#9A5FC8', shape: 'square', sprite: 'witch', sz: 13,
+                summonUnit: { role: 'ближний', type: 'ground', hp: 45, dmg: 14, speed: 15, atkSpeed: 1.0, range: 5, special: null, color: '#E4E0D2', shape: 'triangle', sprite: 'skeleton', sz: 9 } },
         levels: [L(2, 150, 10.0, 1.00, 0, 0), L(4, 220, 8.5, 1.25, 180, 15), L(6, 300, 7.2, 1.55, 360, 19)],
       },
       necropolis: {

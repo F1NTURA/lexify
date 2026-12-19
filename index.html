@@ -79316,7 +79316,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   let unsubRoom = null, unsubAns = null;
   let room = null;                 // последний снимок комнаты
   let deck = [];                   // общая колода на этот раунд (построена из room.cards + seed)
-  let myIdx = 0;                   // мой локальный индекс карты (режим «одновременно»)
+  let viewIdx = -1;                // какой общий idx сейчас отрисован (для безопасной перерисовки)
   let answers = {};                // { 'uid_idx': {a:1|0, uid} }
   const localAns = {};             // мои оптимистичные ответы (idx -> 1|0), чтобы не моргало
   let starting = false;
@@ -79361,7 +79361,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
       }
     } catch (e) { /* */ }
     roomRef = null; ansCol = null; room = null; roomCode = null;
-    deck = []; answers = {}; myIdx = 0;
+    deck = []; answers = {}; viewIdx = -1;
     for (const k in localAns) delete localAns[k];
   }
   function closeAll() { cleanup(); if (host) { host.className = ''; host.innerHTML = ''; } }
@@ -79437,7 +79437,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
         const players = {};
         players[uid] = { name: myName(), ready: false, left: false };
         await ref.set({
-          host: uid, ts: Date.now(), phase: 'lobby', mode: 'cards', flow: 'sync', turnIdx: 0, seed: (Math.random() * 1e9) | 0,
+          host: uid, ts: Date.now(), phase: 'lobby', mode: 'cards', flow: 'sync', idx: 0, seed: (Math.random() * 1e9) | 0,
           players, cards: { [uid]: mine }, count: 0,
         });
         roomCode = code; roomRef = ref; ansCol = ref.collection('answers');
@@ -79495,7 +79495,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
       room = snap.data() || {};
       if (room.phase === 'play' && prevPhase !== 'play') enterPlay();
       if (room.phase === 'lobby') renderLobby();
-      else if (room.phase === 'play') renderPlay();
+      else if (room.phase === 'play') { maybeAdvance(); syncView(); }   // общий idx мог сдвинуться
       else if (room.phase === 'done') renderDone();
     }, () => { _toast('Потеряна связь с комнатой'); });
   }
@@ -79581,7 +79581,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     roomRef.update({ flow: f }).catch(() => { /* */ });
   }
 
-  /* ---------- «по очереди»: общий индекс + чей ход ---------- */
+  /* ---------- ЕДИНЫЙ общий индекс карты (lockstep): оба всегда на одной карте ---------- */
   const isTurns = () => (room && room.flow) === 'turns';
   function playerOrder() {
     const ps = activePlayers().map(p => p.uid);
@@ -79590,8 +79590,10 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     const other = ps.find(u => u !== hostU);
     return [hostU, other].filter(Boolean);
   }
-  const curIdx = () => (isTurns() ? ((room && room.turnIdx) || 0) : myIdx);
+  // ОБЩИЙ индекс из комнаты — одинаков у обоих, двигается только когда ответили оба
+  const curIdx = () => (room && room.idx) || 0;
   function answeredBy(u, idx) { return u === uid ? (myAnswerFor(idx) !== undefined) : !!answers[u + '_' + idx]; }
+  function bothAnswered(idx) { const o = playerOrder(); if (o.length < 2) return answeredBy(uid, idx); return o.every(u => answeredBy(u, idx)); }
   function firstTurnFor(idx) { const o = playerOrder(); if (o.length < 2) return o[0]; return (idx % 2 === 0) ? o[0] : o[1]; }
   function turnHolder(idx) {
     const o = playerOrder(); if (o.length < 2) return uid;
@@ -79601,6 +79603,37 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     return null; // оба ответили — пора к следующей карте
   }
   const isMyTurn = () => (!isTurns() ? true : turnHolder(curIdx()) === uid);
+  // могу ли я отвечать на текущую карту прямо сейчас
+  function canAnswerNow() {
+    const idx = curIdx();
+    if (myAnswerFor(idx) !== undefined) return false;   // я уже ответил на этой карте — жду второго
+    return !isTurns() || turnHolder(idx) === uid;        // «по очереди» — только в свой ход
+  }
+  // переход общего idx вперёд — идемпотентно, когда ответили ОБА (может вызвать любой клиент)
+  function maybeAdvance() {
+    if (!room || room.phase !== 'play' || !roomRef) return;
+    const idx = curIdx();
+    if (idx >= deck.length) return;
+    if (!bothAnswered(idx)) return;
+    if (curIdx() !== idx) return;                        // уже сдвинут
+    room.idx = idx + 1;                                  // оптимистично локально
+    try { roomRef.update({ idx: idx + 1 }).catch(() => { /* */ }); } catch (e) { /* */ }
+    syncView();
+  }
+  // перерисовать игру безопасно (не стирая ввод активного игрока)
+  function syncView() {
+    if (!room || room.phase !== 'play') return;
+    if (curIdx() >= deck.length) { renderOwnDone(); return; }
+    const idx = curIdx();
+    if (idx !== viewIdx) { renderPlay(); return; }        // карта сменилась — всегда перерисовать
+    if (isTurns()) {
+      const holder = turnHolder(idx);
+      if (holder === uid && myAnswerFor(idx) === undefined) { refreshPeerMarks(); return; } // мой активный ход — не рушим ввод
+      renderPlay(); return;                               // жду/смотрю — безопасно
+    }
+    if (myAnswerFor(idx) !== undefined) { renderPlay(); return; } // я ответил — обновить «ждём напарника»
+    refreshPeerMarks();                                   // «одновременно», я ещё отвечаю — не трогаем ввод
+  }
   function turnName(u) {
     if (!u) return '';
     if (u === uid) return 'твой ход';
@@ -79623,7 +79656,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     if (!roomRef || room.phase !== 'lobby') return;
     // строим общий порядок карт из обеих колод + сид (один раз, пишет только хост)
     try {
-      await roomRef.update({ phase: 'play', count: buildDeckOrder().length });
+      await roomRef.update({ phase: 'play', idx: 0, count: buildDeckOrder().length });
     } catch (e) { /* второй клиент увидит phase через снапшот */ }
   }
 
@@ -79647,7 +79680,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
      =================================================================== */
   function enterPlay() {
     deck = buildDeckOrder();
-    myIdx = 0;
+    viewIdx = -1;
     for (const k in localAns) delete localAns[k];
     for (const k in asmState) delete asmState[k];
     // подписка на ответы (дельты обоих игроков)
@@ -79658,13 +79691,11 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
         if (ch.type === 'removed') { delete answers[ch.doc.id]; return; }
         answers[ch.doc.id] = ch.doc.data() || {};
       });
-      if (isTurns() && room && room.phase === 'play') {
-        // ход мог перейти/карта смениться — перерисуем игру
-        if (curIdx() >= deck.length) renderOwnDone(); else renderPlay();
-      } else {
-        refreshPeerMarks();
-      }
+      if (!room || room.phase !== 'play') { refreshPeerMarks(); return; }
+      maybeAdvance();   // ответил второй → общий idx += 1 (идемпотентно)
+      syncView();       // безопасная перерисовка (не стирая ввод активного игрока)
     }, () => { /* */ });
+    syncView();
   }
 
   const partnerUid = () => activePlayers().map(p => p.uid).find(u => u !== uid) || null;
@@ -79677,12 +79708,15 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     const el = ensureHost();
     const idx = curIdx();
     if (idx >= deck.length) return renderOwnDone();
+    viewIdx = idx;
     const turns = isTurns();
-    const holder = turns ? turnHolder(idx) : uid;
-    const mine = !turns || holder === uid;
-    const banner = turns
-      ? `<div class="coop-turn ${mine ? 'me' : 'wait'}">${_icon(mine ? 'target' : 'cloud', 16)} ${_esc(holder ? turnName(holder) : 'переход к следующей карте…')}</div>`
-      : '';
+    const iAnswered = myAnswerFor(idx) !== undefined;
+    const holder = turns ? turnHolder(idx) : null;
+    const canAnswer = canAnswerNow();
+    // мягкий статус
+    let banner = '';
+    if (iAnswered) banner = `<div class="coop-turn wait">${_icon('cloud', 16)} Ты ответил · ждём напарника…</div>`;
+    else if (turns) banner = `<div class="coop-turn ${holder === uid ? 'me' : 'wait'}">${_icon(holder === uid ? 'target' : 'cloud', 16)} ${_esc(holder ? turnName(holder) : 'переход к следующей карте…')}</div>`;
     el.innerHTML = `
 <div class="coop-scr">
   ${topBar('Дуэт', true)}
@@ -79690,11 +79724,11 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     <div class="coop-prog"><div class="coop-prog-bar" style="width:${Math.round(idx / deck.length * 100)}%"></div></div>
     <div class="coop-prog-txt"><span>${idx + 1} / ${deck.length}</span><span class="coop-peer-prog" id="coop-peer"></span></div>
     ${banner}
-    <div class="coop-card-wrap${mine ? '' : ' coop-locked'}" id="coop-cardwrap"></div>
+    <div class="coop-card-wrap${canAnswer ? '' : ' coop-locked'}" id="coop-cardwrap"></div>
   </div>
 </div>`;
     bindBasic(el);
-    renderCard(mine);
+    renderCard(canAnswer);
     refreshPeerMarks();
   }
 
@@ -79881,43 +79915,36 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     answerCard(ok ? 1 : 0, { delay: 650 });
   }
 
-  /* ---------- общий ответ: оптимистично + дельта в облако ---------- */
+  /* ---------- ответ по ТЕКУЩЕЙ общей карте: оптимистично + дельта в облако ---------- */
+  // карта НЕ листается сама: общий idx двигается только когда ответили ОБА (maybeAdvance)
   function answerCard(a, opts) {
     opts = opts || {};
-    const turns = isTurns();
-    if (turns && !isMyTurn()) { _toast('Сейчас ход напарника'); return; }
+    if (!canAnswerNow()) { if (isTurns() && turnHolder(curIdx()) !== uid) _toast('Сейчас ход напарника'); return; }
     const idx = curIdx();
-    if (myAnswerFor(idx) !== undefined && turns) return; // уже ответил на этой карте
     localAns[idx] = a;
-    answers[uid + '_' + idx] = { a: a ? 1 : 0, uid: uid }; // локально, чтобы turnHolder видел сразу
+    answers[uid + '_' + idx] = { a: a ? 1 : 0, uid: uid }; // локально — сразу видно, что я ответил
     _snd(a ? 'right' : 'wrong'); _vib(a ? 12 : [20, 30, 20]);
-    // дельта в облако (минимальная запись, только мой ответ по этой карте)
+    // дельта в облако (минимальная запись: только мой ответ по этой карте)
     try { if (ansCol) ansCol.doc(uid + '_' + idx).set({ a: a ? 1 : 0, uid: uid, at: Date.now() }); } catch (e) { /* */ }
     const go = () => {
-      if (turns) {
-        // оба ответили на эту карту? тогда двигаем ОБЩИЙ индекс вперёд
-        const o = playerOrder(), other = o.find(u => u !== uid);
-        const bothDone = !other || answeredBy(other, idx);
-        if (bothDone) {
-          const next = idx + 1;
-          if (room) room.turnIdx = next;                    // оптимистично
-          try { if (roomRef) roomRef.update({ turnIdx: next }).catch(() => { /* */ }); } catch (e) { /* */ }
-        }
+      maybeAdvance();                         // ответили оба? → общий idx += 1 (идемпотентно)
+      if (curIdx() === idx) {                  // ещё не сдвинулось — показать «ты ответил, ждём»
         if (curIdx() >= deck.length) renderOwnDone(); else renderPlay();
-      } else {
-        myIdx++;
-        if (myIdx >= deck.length) renderOwnDone(); else renderPlay();
       }
     };
-    if (opts.delay) setTimeout(go, opts.delay); else setTimeout(go, turns ? 240 : 160);
+    if (opts.delay) setTimeout(go, opts.delay); else setTimeout(go, 180);
   }
 
   /* отметка ответа партнёра на текущей карте + его прогресс */
   function refreshPeerMarks() {
     const peer = document.getElementById('coop-peermark');
     if (peer) {
-      const pa = peerAnswerFor(curIdx());
-      peer.innerHTML = pa === undefined ? '' :
+      const idx = curIdx();
+      const iAnswered = myAnswerFor(idx) !== undefined;
+      const pa = peerAnswerFor(idx);
+      // вердикт напарника показываем только ПОСЛЕ своего ответа (чтобы не подсказывал)
+      if (!iAnswered) peer.innerHTML = pa !== undefined ? `<span class="coop-peerchip">${_icon('check', 14)} напарник ответил</span>` : '';
+      else peer.innerHTML = pa === undefined ? `<span class="coop-peerchip">${_icon('cloud', 14)} ждём напарника…</span>` :
         `<span class="coop-peerchip ${pa ? 'yes' : 'no'}">${_icon(pa ? 'check' : 'x', 14)} напарник: ${pa ? 'знает' : 'не знает'}</span>`;
     }
     const pp = document.getElementById('coop-peer');

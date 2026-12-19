@@ -188,6 +188,7 @@
       summonUnit: udef.summonUnit || null,
       slowT: 0, slowM: 1, weakT: 0, weakM: 1, empT: 0, empM: 1,
       born: 0.3, atkAnim: 0, hitAnim: 0, dead: false, dieT: 0,
+      target: null, atkGate: false, fuseT: null, fuseMax: 0,
     };
     g.units.push(u);
     return u;
@@ -304,15 +305,43 @@
     }
   }
 
-  function enemyTargetFor(g, u) {
+  // ближайший живой враг-ЮНИТ в радиусе (для захвата/погони)
+  function detectTarget(g, u, radius) {
     const en = foe(u.side);
     let best = null, bd = Infinity;
     for (const o of g.units) {
       if (o.dead || o.side !== en) continue;
       const dd = dist(o.x, o.y, u.x, u.y);
-      if (dd <= u.range && dd < bd) { bd = dd; best = o; }
+      if (dd <= radius && dd < bd) { bd = dd; best = o; }
     }
     return best;
+  }
+  // приоритет «фронта»: больше — ближе к передовой (танк лидирует)
+  function frontPri(g, u) {
+    const m = (g.B && g.B.frontlinePriority) || null;
+    const v = m && m[u.role];
+    return v != null ? v : 2;
+  }
+
+  function doAttack(g, u, dt, tgt, en) {
+    u.atkCd -= dt;
+    if (u.atkCd <= 0) {
+      u.atkCd = 1 / u.atkSpeed; u.atkAnim = 0.2;
+      const dmg = effDmg(g, u);
+      const tx = tgt ? tgt.x : CASTLE[en].x, ty = tgt ? tgt.y : CASTLE[en].y;
+      if (tgt) { tgt.hp -= dmg; tgt.hitAnim = 0.18; }
+      else hitCastle(g, en, dmg);
+      if (u.lifesteal) u.hp = Math.min(u.maxHp, u.hp + dmg * u.lifesteal);
+      if (u.special === 'ranged' || u.range > 12)
+        pushEffect(g, { kind: 'shot', x0: u.x, y0: u.y, x: tx, y: ty, life: 0.2, col: u.color });
+      _snd('tap', 0.2);
+    }
+  }
+  // камикадзе: «завод» (телеграф) в радиусе цели, затем взрыв
+  function kamikazeFuse(g, u, dt) {
+    if (u.fuseT == null) { u.fuseT = (g.B.kamikazeFuse != null ? g.B.kamikazeFuse : 1.0); u.fuseMax = u.fuseT; _snd('tap', 0.3); }
+    u.fuseT -= dt;
+    if (u.fuseT <= 0) explode(g, u);
   }
 
   function unitsStep(g, dt) {
@@ -344,50 +373,100 @@
         alive.push(u); continue;
       }
 
-      // бой
+      // ===== БОЙ · ПРИОРИТЕТ ЦЕЛЕЙ · ПОГОНЯ =====
       const en = foe(u.side);
-      const tgt = enemyTargetFor(g, u);
+      const B = g.B;
       const cDist = dist(u.x, u.y, CASTLE[en].x, CASTLE[en].y);
       const castleInRange = cDist <= u.range + CASTLE_R;
 
-      if (u.special === 'kamikaze' && (tgt || castleInRange)) { explode(g, u); alive.push(u); continue; }
+      // мёртвую цель сбрасываем (переключение возможно ТОЛЬКО когда боец не занят)
+      if (u.target && (u.target.dead || u.target.hp <= 0)) u.target = null;
 
-      if (tgt || castleInRange) {
-        u.atkCd -= dt;
-        if (u.atkCd <= 0) {
-          u.atkCd = 1 / u.atkSpeed; u.atkAnim = 0.18;
-          const dmg = effDmg(g, u);
-          if (tgt) {
-            tgt.hp -= dmg; tgt.hitAnim = 0.18;
-            if (u.lifesteal) u.hp = Math.min(u.maxHp, u.hp + dmg * u.lifesteal);
-            if (u.special === 'ranged' || u.range > 12)
-              pushEffect(g, { kind: 'shot', x0: u.x, y0: u.y, x: tgt.x, y: tgt.y, life: 0.2, col: u.color });
-          } else {
-            hitCastle(g, en, dmg);
-            if (u.lifesteal) u.hp = Math.min(u.maxHp, u.hp + dmg * u.lifesteal);
-          }
-          _snd('tap', 0.2);
+      // ВОРОТА ЗАМКА: если уже ломаем ворота — фокус ПОЛНЫЙ, цель не меняем никогда
+      if (u.atkGate) {
+        if (u.special === 'kamikaze') kamikazeFuse(g, u, dt);
+        else doAttack(g, u, dt, null, en);
+        alive.push(u); continue;
+      }
+
+      // захват новой цели — ТОЛЬКО если сейчас не заняты (нет залоченной цели)
+      if (!u.target) {
+        const det = detectTarget(g, u, Math.max(u.range, B.chaseRadius || 16));
+        if (det) u.target = det;
+      } else if (dist(u.x, u.y, u.target.x, u.target.y) > (B.chaseLeash || 26)) {
+        u.target = null; // цель убежала слишком далеко — отпускаем (можно перезахватить)
+      }
+
+      // есть залоченная цель-юнит — держимся за неё до её смерти (не переключаемся)
+      if (u.target) {
+        const td = dist(u.x, u.y, u.target.x, u.target.y);
+        if (td <= u.range) {
+          if (u.special === 'kamikaze') kamikazeFuse(g, u, dt);
+          else doAttack(g, u, dt, u.target, en);
+        } else {
+          // ПОГОНЯ по вектору к цели (диагональ/перехват), в пределах дороги
+          if (u.special === 'kamikaze') u.fuseT = null; // отошёл — сброс завода
+          const dx = u.target.x - u.x, dy = u.target.y - u.y;
+          const dd = Math.hypot(dx, dy) || 1, st = effSpeed(g, u) * dt;
+          u.x += dx / dd * st; u.y += dy / dd * st;
+          u.x = clamp(u.x, ROAD_X - ROAD_HW + 1.2, ROAD_X + ROAD_HW - 1.2);
         }
         alive.push(u); continue;
       }
 
-      // движение вперёд + очередь (узкая дорога): интервал и зазор колонны — из конфига
+      // цели-юнита нет: в радиусе замка — ломаем ВОРОТА (и ЛОЧИМ фокус на них)
+      if (castleInRange) {
+        u.atkGate = true;
+        if (u.special === 'kamikaze') kamikazeFuse(g, u, dt);
+        else doAttack(g, u, dt, null, en);
+        alive.push(u); continue;
+      }
+
+      // иначе — марш вперёд + РОЛЕВОЙ строй (узкая дорога vs врага, но строй своих)
+      if (u.special === 'kamikaze') u.fuseT = null;
+      const myPri = frontPri(g, u);
+      const low = myPri <= 1;                 // дальние/поддержка — строятся широкой шеренгой
+      const SP = u.sz * (B.unitSpacing || 1) + (B.unitGap || 0);
+      const rankDepth = B.rankDepth != null ? B.rankDepth : 6;
       let ny = u.y + dir * effSpeed(g, u) * dt;
-      const SP = u.sz * (g.B.unitSpacing || 1) + (g.B.unitGap || 0);
+      // дрейф к своей колонне (у дальних — слабее, чтобы шеренга не схлопывалась)
+      let nx = u.x + ((ROAD_X + u.lane) - u.x) * Math.min(1, dt * (low ? 1.1 : 3));
       for (const o of g.units) {
         if (o === u || o.dead || o.side !== u.side) continue;
-        // блокируют только бойцы в той же «полосе» (пересечение по x)
-        if (Math.abs(o.x - u.x) > (u.sz + o.sz) * 0.5) continue;
-        const gap = (u.sz + o.sz) * 0.5 + (g.B.unitGap || 0);
-        const ahead = dir * (o.y - u.y);
-        if (ahead > 0 && ahead < gap + SP) {
-          const maxY = o.y - dir * gap;
-          if (dir < 0) { if (ny < maxY) ny = maxY; } else { if (ny > maxY) ny = maxY; }
+        const oPri = frontPri(g, o);
+        const dxo = o.x - u.x, dyo = o.y - u.y;
+        const ahead = dir * dyo;
+        const col = Math.abs(dxo) <= (u.sz + o.sz) * 0.5;
+        if (oPri > myPri) {
+          // держимся ПОЗАДИ союзников выше приоритетом (танк/ближний ведут фронт)
+          if (col && ahead > 0) {
+            const gap = (u.sz + o.sz) * 0.5 + (B.unitGap || 0);
+            if (ahead < gap + SP) { const maxY = o.y - dir * gap; if (dir < 0) { if (ny < maxY) ny = maxY; } else { if (ny > maxY) ny = maxY; } }
+          }
+        } else if (oPri < myPri) {
+          // союзник НИЖЕ приоритетом впереди — мягко раздвигаем вбок (протискиваемся к фронту)
+          if (col && ahead > 0 && ahead < (u.sz + o.sz) * 0.5 + (B.unitGap || 0)) {
+            const push = (B.unitGap || 1) * 0.9 * Math.min(1, dt * 4);
+            o.x += (dxo >= 0 ? 1 : -1) * push;
+            o.x = clamp(o.x, ROAD_X - ROAD_HW + 1.2, ROAD_X + ROAD_HW - 1.2);
+          }
+        } else if (low) {
+          // РАВНЫЙ приоритет + дальний: ГОРИЗОНТАЛЬНАЯ шеренга — расходимся вбок, по глубине не мешаем
+          const sep = (u.sz + o.sz) * 0.5 + (B.rankGap != null ? B.rankGap : 1.2);
+          if (Math.abs(dyo) < rankDepth && Math.abs(dxo) < sep) {
+            const side = dxo === 0 ? (u.uid > o.uid ? 1 : -1) : (dxo > 0 ? -1 : 1);
+            nx += side * (sep - Math.abs(dxo)) * 0.5 * Math.min(1, dt * 6);
+          }
+        } else {
+          // РАВНЫЙ приоритет + танк/ближний: обычная колонна по глубине
+          if (col && ahead > 0) {
+            const gap = (u.sz + o.sz) * 0.5 + (B.unitGap || 0);
+            if (ahead < gap + SP) { const maxY = o.y - dir * gap; if (dir < 0) { if (ny < maxY) ny = maxY; } else { if (ny > maxY) ny = maxY; } }
+          }
         }
       }
       u.y = ny;
-      u.x += (targetX - u.x) * Math.min(1, dt * 3);
-      u.x = clamp(u.x, ROAD_X - ROAD_HW + 1.5, ROAD_X + ROAD_HW - 1.5);
+      u.x = clamp(nx, ROAD_X - ROAD_HW + 1.5, ROAD_X + ROAD_HW - 1.5);
       alive.push(u);
     }
     // смерть
@@ -874,10 +953,12 @@
     const k = 0.5 + 0.5 * grow;
     ctx.save();
     ctx.translate(X(s.x), Y(s.y)); ctx.scale(k, k);
-    // тень
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, SC(h / 2), SC(w / 2), SC(2), 0, 0, 7); ctx.fill();
-    // корпус
-    ctx.fillStyle = col; roundRect(ctx, -SC(w / 2), -SC(h / 2), SC(w), SC(h), SC(1.4)); ctx.fill();
+    // мягкая тень
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(0, SC(h / 2 + 0.6), SC(w / 2 + 0.6), SC(2.1), 0, 0, 7); ctx.fill();
+    // корпус (вертикальный градиент для объёма)
+    const bg = ctx.createLinearGradient(0, -SC(h / 2), 0, SC(h / 2));
+    bg.addColorStop(0, shade(col, 26)); bg.addColorStop(1, shade(col, -16));
+    ctx.fillStyle = bg; roundRect(ctx, -SC(w / 2), -SC(h / 2), SC(w), SC(h), SC(1.4)); ctx.fill();
     // крыша/деталь по форме
     ctx.fillStyle = shade(col, -22);
     if (b.def.shape === 'tower') { ctx.fillRect(-SC(w / 2), -SC(h / 2), SC(w), SC(2)); ctx.fillRect(-SC(1), -SC(h / 2 + 3), SC(2), SC(3)); }
@@ -910,34 +991,85 @@
 
   function drawUnit(ctx, X, Y, SC, u) {
     const r = u.sz / 2;
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const grow = u.born > 0 ? (0.4 + 0.6 * (1 - u.born / 0.3)) : 1;
     let k = grow;
     if (u.dead) k *= Math.max(0, u.dieT / 0.28);
-    if (u.atkAnim > 0) k *= 1.12;
-    const col = u.hitAnim > 0 ? '#fff' : u.color;
+    const dir = u.side === 'p' ? -1 : 1; // «вперёд» по экрану
+
+    // камикадзе: завод перед взрывом — пульсация + мигание + растущая искра
+    const fusing = !u.dead && u.fuseT != null && u.fuseT > 0;
+    let fuseP = 0, blink = 0;
+    if (fusing) {
+      const fm = u.fuseMax || (G.B && G.B.kamikazeFuse) || 1;
+      fuseP = clamp(1 - u.fuseT / fm, 0, 1);
+      blink = 0.5 + 0.5 * Math.sin(now * (10 + fuseP * 26));
+      k *= 1 + 0.22 * fuseP + 0.12 * blink;
+    } else if (u.atkAnim > 0) {
+      k *= 1 + 0.14 * (u.atkAnim / 0.2);
+    }
+    let col = u.color;
+    if (u.hitAnim > 0) col = '#fff';
+    else if (fusing) col = blink > 0.5 ? '#FF4530' : shade(u.color, 40);
+
+    // выпад при атаке — лёгкое смещение к врагу
+    let ax = u.x, ay = u.y;
+    if (!u.dead && u.atkAnim > 0 && !fusing) ay += dir * r * 0.5 * (u.atkAnim / 0.2);
+
     ctx.save();
     ctx.globalAlpha = u.dead ? Math.max(0, u.dieT / 0.28) : 1;
-    // тень
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(X(u.x), Y(u.y + r * 0.7), SC(r * k), SC(r * 0.4 * k), 0, 0, 7); ctx.fill();
-    // кольцо стороны
+    // мягкая тень
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(X(u.x), Y(u.y + r * 0.8), SC(r * k * 1.05), SC(r * 0.42 * k), 0, 0, 7); ctx.fill();
+
+    // ореол завода камикадзе (позади тела)
+    if (fusing) {
+      ctx.globalAlpha = (0.25 + 0.45 * blink) * (u.dead ? 0 : 1);
+      const gr = ctx.createRadialGradient(X(ax), Y(ay), SC(r * 0.3), X(ax), Y(ay), SC(r * (2 + fuseP * 2.2)));
+      gr.addColorStop(0, 'rgba(255,120,40,.9)'); gr.addColorStop(1, 'rgba(255,69,58,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(X(ax), Y(ay), SC(r * (2 + fuseP * 2.2)), 0, 7); ctx.fill();
+      ctx.globalAlpha = u.dead ? 0 : 1;
+    }
+
+    // кольцо стороны (контур-подложка)
     ctx.fillStyle = u.side === 'p' ? '#2E6BE6' : (G.race.e.palette ? G.race.e.palette.main : '#E5383B');
-    drawShape(ctx, X, Y, SC, 'circle', u.x, u.y, (r + 0.8) * k, null);
+    drawShape(ctx, X, Y, SC, 'circle', ax, ay, (r + 0.9) * k, null);
     // тело
     ctx.fillStyle = col;
-    drawShape(ctx, X, Y, SC, u.shape, u.x, u.y, r * k, null);
+    drawShape(ctx, X, Y, SC, u.shape, ax, ay, r * k, null);
+    // блик сверху (объём)
+    if (!u.dead) {
+      ctx.globalAlpha = (u.dead ? 0 : 1) * 0.5;
+      ctx.fillStyle = shade(typeof col === 'string' && col[0] === '#' && col.length === 7 ? col : u.color, 55);
+      ctx.beginPath(); ctx.arc(X(ax - r * 0.28), Y(ay - r * 0.32), SC(r * 0.34 * k), 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // ролевая деталь: ствол у стрелка/ведьмы, «глаз»-искра у камикадзе
+    if (!u.dead && (u.special === 'ranged' || u.special === 'summon' || u.range > 12)) {
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = Math.max(1, SC(0.8));
+      ctx.beginPath(); ctx.moveTo(X(ax), Y(ay)); ctx.lineTo(X(ax), Y(ay + dir * r * 1.15 * k)); ctx.stroke();
+    }
+    if (fusing) {
+      ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.6 + 0.4 * blink;
+      ctx.beginPath(); ctx.arc(X(ax), Y(ay), SC(r * 0.3 * (0.6 + blink)), 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
+
     // баффы индикаторы
     if (!u.dead) {
       if (u.empT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#30D158');
       else if (u.slowT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#5BC0E8');
       else if (u.weakT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#B06AE8');
-      // HP (минимальная толщина/ширина в пикселях — читаемо и у мелких бойцов)
+      // HP (скруглённый, с рамкой — читаемо и у мелких бойцов)
       if (u.hp < u.maxHp - 0.5) {
-        const bw = Math.max(u.sz + 1, 4.5);
-        const bh = Math.max(2, SC(1));
-        const by = Y(u.y - r - 2.2);
-        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(u.x - bw / 2), by, SC(bw), bh);
-        ctx.fillStyle = u.side === 'p' ? '#30D158' : '#FF9F0A'; ctx.fillRect(X(u.x - bw / 2), by, SC(bw * clamp(u.hp / u.maxHp, 0, 1)), bh);
+        const bw = Math.max(u.sz + 1, 5);
+        const bh = Math.max(2.2, SC(1.1));
+        const by = Y(u.y - r - 2.4);
+        const bx = X(u.x - bw / 2), bwpx = SC(bw);
+        ctx.fillStyle = 'rgba(0,0,0,.6)'; roundRect(ctx, bx - 0.5, by - 0.5, bwpx + 1, bh + 1, bh * 0.5); ctx.fill();
+        const pct = clamp(u.hp / u.maxHp, 0, 1);
+        ctx.fillStyle = u.side === 'p' ? (pct > 0.35 ? '#30D158' : '#FF9F0A') : (pct > 0.35 ? '#FF6B5A' : '#FF9F0A');
+        roundRect(ctx, bx, by, bwpx * pct, bh, bh * 0.5); ctx.fill();
       }
     }
   }

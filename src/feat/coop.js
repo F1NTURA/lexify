@@ -199,7 +199,7 @@
     if (starting) return; starting = true;
     const mine = myWords();
     if (!mine.length) { _toast('Сначала добавь слова в свою колоду'); starting = false; return; }
-    let code = randCode(), ok = false;
+    let code = randCode(), ok = false, lastErr = null;
     for (let tries = 0; tries < 6 && !ok; tries++) {
       code = randCode();
       try {
@@ -214,10 +214,10 @@
         });
         roomCode = code; roomRef = ref; ansCol = ref.collection('answers');
         ok = true;
-      } catch (e) { /* попробуем другой код */ }
+      } catch (e) { lastErr = e; if (coopErr(e)) break; /* иначе пробуем другой код */ }
     }
     starting = false;
-    if (!ok) { _toast('Не получилось создать комнату — попробуй ещё раз'); return; }
+    if (!ok) { _toast(coopErr(lastErr) || 'Не получилось создать комнату — попробуй ещё раз'); return; }
     _snd('tap');
     subscribeRoom();
   }
@@ -244,8 +244,18 @@
       roomCode = code; roomRef = ref; ansCol = ref.collection('answers');
       _snd('tap');
       subscribeRoom();
-    } catch (e) { _toast('Не удалось войти в комнату'); }
+    } catch (e) { _toast(coopErr(e) || 'Не удалось войти в комнату'); }
     starting = false;
+  }
+
+  // понятная причина ошибки Firestore
+  function coopErr(e) {
+    if (!e) return null;
+    const c = ((e && (e.code || e.message)) || '') + '';
+    if (/permission[-_]denied/i.test(c)) return 'Нет доступа к базе — добавь правила Firestore для rooms/ (см. инструкцию)';
+    if (/unauthenticated/i.test(c)) return 'Нужен вход в Google (Прогресс → Данные)';
+    if (/unavailable|network|offline/i.test(c)) return 'Нет сети — проверь интернет';
+    return null;
   }
 
   /* ---------- подписка на комнату (realtime) ---------- */

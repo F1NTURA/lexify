@@ -79219,6 +79219,35 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   /* статус слова: 0 не знаю / 1 учу / 2 знаю (как в приложении) */
   const stOf = w => (typeof st === 'function' ? st(w) : (w.b <= 0 ? 0 : w.b < 4 ? 1 : 2));
 
+  /* ---------- добавление НОВОГО слова в свою колоду (единственная запись в реальные данные) ---------- */
+  const _norm = s => { try { return (typeof norm === 'function') ? norm(s) : String(s || '').trim().toLowerCase(); } catch (e) { return String(s || '').trim().toLowerCase(); } };
+  function deckStore(lang) { try { return (typeof words === 'function') ? words(lang) : null; } catch (e) { return null; } }
+  function wordInDeck(lang, w) { const s = deckStore(lang); return !!(s && Array.isArray(s.list) && s.list.some(x => _norm(x.w) === _norm(w))); }
+  // добавляем новую карточку {w,t,lang} в колоду игрока; статусы/SRS существующих слов НЕ трогаем
+  function saveToDeck(c) {
+    try {
+      if (!c || !c.lang || !c.w || !c.t) return false;
+      if (typeof newWord !== 'function') return false;
+      const s = deckStore(c.lang); if (!s || !Array.isArray(s.list)) return false;
+      if (s.list.some(x => _norm(x.w) === _norm(c.w))) return 'dup';
+      s.list.push(newWord(String(c.w).slice(0, 80), String(c.t).slice(0, 80), ''));
+      try { if (typeof mark === 'function') { mark(c.lang); mark('p'); } } catch (e) { /* */ }
+      return true;
+    } catch (e) { return false; }
+  }
+  function saveBtnHTML(c, cls) {
+    const dup = wordInDeck(c.lang, c.w);
+    return `<button class="coop-save${dup ? ' done' : ''}${cls ? ' ' + cls : ''}" data-coop="save" data-w="${_esc(c.w)}" data-t="${_esc(c.t)}" data-lang="${_esc(c.lang)}"${dup ? ' disabled' : ''}>${_icon(dup ? 'check' : 'plus', 15)}<span>${dup ? 'в колоде' : 'в колоду'}</span></button>`;
+  }
+  function doSave(btn) {
+    if (!btn || btn.disabled) return;
+    const c = { w: btn.dataset.w, t: btn.dataset.t, lang: btn.dataset.lang };
+    const r = saveToDeck(c);
+    if (r === true) { btn.classList.add('done'); btn.disabled = true; btn.innerHTML = `${_icon('check', 15)}<span>в колоде</span>`; _snd('tap'); _vib(8); _toast(`${_icon('check', 18)}<span>Добавлено в колоду</span>`); }
+    else if (r === 'dup') { btn.classList.add('done'); btn.disabled = true; btn.innerHTML = `${_icon('check', 15)}<span>в колоде</span>`; _toast('Уже в колоде'); }
+    else { _toast('Не удалось добавить'); }
+  }
+
   /* ---------- Firestore (общий инстанс приложения) ---------- */
   function fdb() {
     try {
@@ -79292,7 +79321,8 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   const localAns = {};             // мои оптимистичные ответы (idx -> 1|0), чтобы не моргало
   let starting = false;
 
-  const MODE_KEYS = ['cards', 'type', 'choice'];
+  const MODE_KEYS = ['cards', 'type', 'choice', 'assemble', 'mixed'];
+  const MIX_SEQ = ['cards', 'type', 'choice', 'assemble'];   // чередование в «Всё вместе»
   const FLOWS = {
     sync: { name: 'Одновременно', sub: 'оба отвечают сразу', ic: 'target' },
     turns: { name: 'По очереди', sub: 'ход переходит игрокам', ic: 'swap' },
@@ -79302,7 +79332,15 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     cards: { name: 'Карточки', sub: 'свайп знаю / не знаю', ic: 'cards' },
     type: { name: 'Ввод слова', sub: 'напиши перевод', ic: 'edit' },
     choice: { name: 'Выбор из 4', sub: 'угадай из вариантов', ic: 'list' },
+    assemble: { name: 'Собрать слово', sub: 'из кусочков по порядку', ic: 'sparkle' },
+    mixed: { name: 'Всё вместе', sub: 'типы чередуются по карточкам', ic: 'dice' },
   };
+  // тип ответа на карте idx (учитывает «Всё вместе»)
+  function effMode(idx) {
+    const rm = (room && room.mode) || 'cards';
+    if (rm !== 'mixed') return rm;
+    return MIX_SEQ[((idx % MIX_SEQ.length) + MIX_SEQ.length) % MIX_SEQ.length];
+  }
 
   /* ---------- хост-оверлей ---------- */
   function ensureHost() {
@@ -79611,6 +79649,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     deck = buildDeckOrder();
     myIdx = 0;
     for (const k in localAns) delete localAns[k];
+    for (const k in asmState) delete asmState[k];
     // подписка на ответы (дельты обоих игроков)
     if (unsubAns) { try { unsubAns(); } catch (e) { /* */ } }
     answers = {};
@@ -79667,11 +79706,14 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     if (mine === undefined) mine = isMyTurn();
     const ownerName = ownerLabel(c.owner);
     const already = myAnswerFor(curIdx());
-    const rm = (room && room.mode) || 'cards';
-    if (rm === 'type') return renderType(wrap, c, ownerName, mine);
-    if (rm === 'choice') return renderChoice(wrap, c, ownerName, mine);
-    return renderFlash(wrap, c, ownerName, already, mine);
+    const rm = effMode(curIdx());
+    const tag = ((room && room.mode) === 'mixed') ? MODES[rm].name : '';
+    if (rm === 'type') return renderType(wrap, c, ownerName, mine, tag);
+    if (rm === 'choice') return renderChoice(wrap, c, ownerName, mine, tag);
+    if (rm === 'assemble') return renderAssemble(wrap, c, ownerName, mine, tag);
+    return renderFlash(wrap, c, ownerName, already, mine, tag);
   }
+  const mixTag = tag => tag ? `<div class="coop-mixtag">${_icon('dice', 13)} ${_esc(tag)}</div>` : '';
 
   function ownerLabel(owner) {
     if (owner === uid) return 'твоё слово';
@@ -79679,16 +79721,23 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     return p ? 'слово: ' + p : 'слово напарника';
   }
 
-  /* ---------- режим 1: карточки (свайп/тап) ---------- */
-  function renderFlash(wrap, c, ownerName, already, mine) {
+  /* ---------- режим 1: карточки (свайп/тап, как в ревью) ---------- */
+  function renderFlash(wrap, c, ownerName, already, mine, tag) {
     const dis = mine ? '' : ' disabled';
     wrap.innerHTML = `
 <div class="coop-flash">
+  ${mixTag(tag)}
   <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
-  <button class="coop-card" id="coop-flip" data-coop="flip">
-    <div class="coop-card-face front"><div class="coop-word">${_esc(c.w)}</div><div class="coop-tap">нажми, чтобы увидеть перевод</div></div>
-    <div class="coop-card-face back"><div class="coop-word">${_esc(c.t)}</div></div>
-  </button>
+  <div class="coop-card-area">
+    <div class="coop-card" id="coop-flip">
+      <div class="coop-card-in">
+        <div class="coop-card-face front"><div class="coop-word">${_esc(c.w)}</div><div class="coop-tap">нажми — перевод · тяни ← не знаю · знаю →</div></div>
+        <div class="coop-card-face back"><div class="coop-word">${_esc(c.t)}</div><div class="coop-card-foot">вправо — знаю, влево — не знаю</div>${saveBtnHTML(c, 'on-card')}</div>
+      </div>
+      <div class="coop-stamp yes">Знаю</div>
+      <div class="coop-stamp no">Не знаю</div>
+    </div>
+  </div>
   <div class="coop-peermark" id="coop-peermark"></div>
   <div class="coop-ans-row">
     <button class="coop-ans no" data-coop="ans" data-a="0"${dis}>${_icon('x', 24)}<span>Не знаю</span></button>
@@ -79697,20 +79746,22 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
 </div>`;
     const cardEl = wrap.querySelector('#coop-flip');
     if (cardEl && already !== undefined) cardEl.classList.add('flipped');
-    if (mine) bindSwipe(wrap.querySelector('.coop-flash'));
+    if (mine && cardEl) bindSwipe(cardEl);
     refreshPeerMarks();
   }
 
   /* ---------- режим 2: ввод слова ---------- */
-  function renderType(wrap, c, ownerName, mine) {
+  function renderType(wrap, c, ownerName, mine, tag) {
     wrap.innerHTML = `
 <div class="coop-type">
+  ${mixTag(tag)}
   <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
   <div class="coop-prompt">${_esc(c.w)}</div>
   <div class="coop-sub">${mine ? 'напиши перевод' : 'ждём ход напарника'}</div>
   <input class="coop-field" id="coop-type-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="перевод…"${mine ? '' : ' disabled'}>
   <div class="coop-peermark" id="coop-peermark"></div>
   <button class="coop-btn primary big" data-coop="type-check"${mine ? '' : ' disabled'}>Проверить</button>
+  <div class="coop-saverow">${saveBtnHTML(c)}</div>
 </div>`;
     const inp = wrap.querySelector('#coop-type-in');
     if (inp && mine) { setTimeout(() => { try { inp.focus(); } catch (e) { /* */ } }, 40); inp.addEventListener('keydown', e => { if (e.key === 'Enter') checkType(); }); }
@@ -79726,18 +79777,89 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   }
 
   /* ---------- режим 3: выбор из 4 ---------- */
-  function renderChoice(wrap, c, ownerName, mine) {
+  function renderChoice(wrap, c, ownerName, mine, tag) {
     const opts = choiceOptions(c);
     wrap.innerHTML = `
 <div class="coop-choice">
+  ${mixTag(tag)}
   <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
   <div class="coop-prompt">${_esc(c.w)}</div>
   <div class="coop-sub">${mine ? 'выбери перевод' : 'ждём ход напарника'}</div>
   <div class="coop-opts">${opts.map((o, i) => `<button class="coop-opt" data-coop="choice" data-i="${i}" data-ok="${o === c.t ? 1 : 0}"${mine ? '' : ' disabled'}>${_esc(o)}</button>`).join('')}</div>
   <div class="coop-peermark" id="coop-peermark"></div>
+  <div class="coop-saverow">${saveBtnHTML(c)}</div>
 </div>`;
     refreshPeerMarks();
   }
+
+  /* ---------- режим 4: собрать слово (из кусочков по порядку) ---------- */
+  function pieces(word) {
+    try { if (window.WordTask && typeof window.WordTask.chunk === 'function') { const p = window.WordTask.chunk(word); if (p && p.length) return p; } } catch (e) { /* */ }
+    // запасной разбор: по 2-3 символа
+    const s = String(word), out = []; const sz = s.length > 8 ? 3 : 2;
+    for (let i = 0; i < s.length; i += sz) out.push(s.slice(i, i + sz));
+    return out.length ? out : [s];
+  }
+  const nospace = s => _norm(s).replace(/\s+/g, '');
+  const asmState = {}; // idx -> { tiles:[{v,used}], built:[tileIndex] }
+  function renderAssemble(wrap, c, ownerName, mine, tag) {
+    const idx = curIdx();
+    if (!asmState[idx]) {
+      const raw = pieces(c.t).map((v, i) => ({ v: v, i: i }));
+      const order = _shuffle(raw.map((_, i) => i));
+      asmState[idx] = { tiles: raw, order: order, built: [] };
+    }
+    const S = asmState[idx];
+    const target = nospace(c.t);
+    const builtStr = nospace(S.built.map(i => S.tiles[i].v).join(''));
+    const full = S.built.length >= S.tiles.length;
+    wrap.innerHTML = `
+<div class="coop-assemble">
+  ${mixTag(tag)}
+  <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
+  <div class="coop-prompt">${_esc(c.w)}</div>
+  <div class="coop-sub">${mine ? 'собери перевод из кусочков' : 'ждём ход напарника'}</div>
+  <div class="coop-asm-built" id="coop-asm-built">${S.built.length ? S.built.map((ti, pos) => `<button class="coop-asm-tile built" data-coop="asm-un" data-pos="${pos}"${mine ? '' : ' disabled'}>${_esc(S.tiles[ti].v)}</button>`).join('') : '<span class="coop-asm-ph">нажимай кусочки по порядку…</span>'}</div>
+  <div class="coop-asm-pool">${S.order.map(ti => { const used = S.built.includes(ti); return `<button class="coop-asm-tile${used ? ' used' : ''}" data-coop="asm-add" data-ti="${ti}"${(used || !mine) ? ' disabled' : ''}>${_esc(S.tiles[ti].v)}</button>`; }).join('')}</div>
+  <div class="coop-peermark" id="coop-peermark"></div>
+  <div class="coop-asm-actions">
+    <button class="coop-btn ghost sm" data-coop="asm-reset"${mine ? '' : ' disabled'}>${_icon('back', 15)} Сброс</button>
+    <button class="coop-btn ${full ? 'primary' : ''} sm" data-coop="asm-check"${mine && S.built.length ? '' : ' disabled'}>Проверить</button>
+    <button class="coop-btn ghost sm" data-coop="asm-giveup"${mine ? '' : ' disabled'}>Не знаю</button>
+  </div>
+  <div class="coop-saverow">${saveBtnHTML(c)}</div>
+</div>`;
+    // авто-проверка, когда собрано полностью и верно
+    if (mine && full && builtStr === target) setTimeout(() => asmCheck(true), 150);
+    refreshPeerMarks();
+  }
+  function asmAdd(ti) {
+    const idx = curIdx(), S = asmState[idx]; if (!S) return;
+    ti = +ti; if (S.built.includes(ti)) return;
+    S.built.push(ti); _snd('tap');
+    renderCard(true);
+  }
+  function asmUn(pos) {
+    const idx = curIdx(), S = asmState[idx]; if (!S) return;
+    pos = +pos; if (pos < 0 || pos >= S.built.length) return;
+    S.built.splice(pos, 1); _snd('tap');
+    renderCard(true);
+  }
+  function asmReset() { const idx = curIdx(), S = asmState[idx]; if (S) { S.built = []; _snd('tap'); renderCard(true); } }
+  function asmCheck(auto) {
+    const idx = curIdx(), S = asmState[idx]; if (!S) return;
+    const c = card(); if (!c) return;
+    const ok = nospace(S.built.map(i => S.tiles[i].v).join('')) === nospace(c.t);
+    if (!ok && !auto) {
+      // подсветим неверный сбор, но засчитаем как «не знаю»
+      const box = document.getElementById('coop-asm-built'); if (box) box.classList.add('bad');
+      answerCard(0, { delay: 500 });
+    } else if (ok) {
+      const box = document.getElementById('coop-asm-built'); if (box) box.classList.add('ok');
+      answerCard(1, { delay: auto ? 350 : 250 });
+    }
+  }
+  function asmGiveup() { answerCard(0, {}); }
 
   function choiceOptions(c) {
     const pool = [];
@@ -79810,6 +79932,15 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   function renderOwnDone() {
     const el = ensureHost();
     const mine = myStats();
+    // слова для добавления в свою колоду: сперва слова напарника, которых у меня нет, затем остальные
+    const uniq = [], seen = new Set();
+    for (const c of deck) { const k = (c.lang || '') + '|' + _norm(c.w); if (seen.has(k)) continue; seen.add(k); uniq.push(c); }
+    const miss = uniq.filter(c => !wordInDeck(c.lang, c.w));
+    miss.sort((a, b) => (a.owner === uid ? 1 : 0) - (b.owner === uid ? 1 : 0)); // чужие сверху
+    const saveList = miss.length
+      ? `<div class="coop-sec-h" style="text-align:left;width:100%;max-width:440px">Добавить слова к себе в колоду</div>
+         <div class="coop-save-list">${miss.slice(0, 40).map(c => `<div class="coop-save-item"><div class="coop-save-w"><b>${_esc(c.w)}</b><span>${_esc(c.t)}${c.owner !== uid ? ' · от напарника' : ''}</span></div>${saveBtnHTML(c, 'listbtn')}</div>`).join('')}</div>`
+      : `<p class="coop-note">Все слова из этой сессии уже есть в твоей колоде.</p>`;
     el.innerHTML = `
 <div class="coop-scr">
   ${topBar('Дуэт')}
@@ -79818,6 +79949,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     <div class="coop-h1">Ты прошёл все карточки!</div>
     <div class="coop-stat-row"><span class="coop-stat ok">${mine.yes} знаю</span><span class="coop-stat no">${mine.no} не знаю</span></div>
     <p class="coop-note" id="coop-wait-peer"></p>
+    ${saveList}
     <button class="coop-btn ghost" data-coop="finish">Завершить</button>
   </div>
 </div>`;
@@ -79872,10 +80004,16 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
       if (act === 'mode') return setMode(b.dataset.m);
       if (act === 'flow') return setFlow(b.dataset.f);
       if (act === 'ready') return toggleReady();
-      if (act === 'flip') { const c = document.getElementById('coop-flip'); if (c) { c.classList.toggle('flipped'); _snd('flip'); } return; }
+      if (act === 'flip') { flipCoopCard(); return; }
       if (act === 'ans') return answerCard(+b.dataset.a, {});
       if (act === 'type-check') return checkType();
       if (act === 'choice') return pickChoice(b);
+      if (act === 'asm-add') return asmAdd(b.dataset.ti);
+      if (act === 'asm-un') return asmUn(b.dataset.pos);
+      if (act === 'asm-reset') return asmReset();
+      if (act === 'asm-check') return asmCheck(false);
+      if (act === 'asm-giveup') return asmGiveup();
+      if (act === 'save') return doSave(b);
       if (act === 'finish') return confirmClose(true);
     };
   }
@@ -79897,22 +80035,51 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     function fallback() { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e2) { _toast('Код: ' + t); } ta.remove(); }
   }
 
-  /* свайп влево/вправо на карточке */
-  function bindSwipe(node) {
-    if (!node) return;
-    let x0 = null, y0 = null, moved = false;
-    const card = node.querySelector('.coop-card');
-    node.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; moved = false; }, { passive: true });
-    node.addEventListener('touchmove', e => {
-      if (x0 == null) return; const t = e.touches[0]; const dx = t.clientX - x0, dy = t.clientY - y0;
-      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { moved = true; if (card) { card.style.transform = `translateX(${dx * 0.6}px) rotate(${dx * 0.03}deg)`; card.style.opacity = String(1 - Math.min(0.4, Math.abs(dx) / 500)); } }
-    }, { passive: true });
-    node.addEventListener('touchend', e => {
-      if (x0 == null) return; const t = (e.changedTouches && e.changedTouches[0]) || {}; const dx = (t.clientX || x0) - x0;
-      if (card) { card.style.transform = ''; card.style.opacity = ''; }
-      if (moved && Math.abs(dx) > 70) answerCard(dx > 0 ? 1 : 0, {});
-      x0 = null;
-    }, { passive: true });
+  /* свайп карточки — как в основном ревью (тянется за пальцем, тонируется, штампы, порог) */
+  const clampN = (v, a, b) => v < a ? a : v > b ? b : v;
+  function bindSwipe(card) {
+    if (!card) return;
+    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false, moved = false, t0 = 0, pid = null, flung = false;
+    card.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('button')) return;      // кнопка «+ в колоду» на обороте
+      pid = ev.pointerId; try { card.setPointerCapture(pid); } catch (e) { /* */ }
+      sx = ev.clientX; sy = ev.clientY; dx = dy = 0; drag = true; moved = false; flung = false; t0 = performance.now();
+      card.classList.remove('settle'); card.classList.add('dragging');
+    });
+    card.addEventListener('pointermove', ev => {
+      if (!drag || ev.pointerId !== pid) return;
+      dx = ev.clientX - sx; dy = ev.clientY - sy;
+      if (Math.abs(dx) > 7 || Math.abs(dy) > 7) moved = true;
+      if (!moved) return;
+      card.style.transform = `translate(${dx}px, ${dy * 0.3}px) rotate(${dx / 20}deg)`;
+      const p = clampN(Math.abs(dx) / 100, 0, 1);
+      card.style.setProperty('--yes', dx > 0 ? p : 0); card.style.setProperty('--no', dx < 0 ? p : 0);
+    });
+    const end = ev => {
+      if (!drag || (ev.pointerId != null && ev.pointerId !== pid)) return;
+      drag = false; card.classList.remove('dragging');
+      if (ev.type === 'pointercancel') { moved = true; dx = 0; }
+      if (!moved) { flipCoopCard(card); return; }
+      const v = dx / Math.max(1, performance.now() - t0);
+      if (dx > 88 || (dx > 36 && v > 0.55)) flingCard(card, 1);
+      else if (dx < -88 || (dx < -36 && v < -0.55)) flingCard(card, -1);
+      else { card.classList.add('settle'); card.style.transform = ''; card.style.setProperty('--yes', 0); card.style.setProperty('--no', 0); }
+    };
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', end);
+    function flingCard(cardEl, dir) {
+      if (flung) return; flung = true;
+      cardEl.classList.add('fly');
+      cardEl.style.transform = `translate(${dir * Math.max(window.innerWidth, 420) * 0.95}px, -24px) rotate(${dir * 22}deg)`;
+      cardEl.style.opacity = '0';
+      cardEl.style.setProperty('--yes', dir > 0 ? 1 : 0); cardEl.style.setProperty('--no', dir < 0 ? 1 : 0);
+      answerCard(dir > 0 ? 1 : 0, {});
+    }
+  }
+  function flipCoopCard(cardEl) {
+    if (!cardEl) cardEl = document.getElementById('coop-flip');
+    if (!cardEl) return;
+    cardEl.classList.toggle('flipped'); _snd('flip'); _vib(6);
   }
 
   /* ---------- иконка двух человек ---------- */
@@ -79995,14 +80162,45 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
 .coop-owner{text-align:center;font:700 12px var(--display);padding:4px 10px;border-radius:9px;align-self:center;margin-bottom:12px}
 .coop-owner.mine{background:rgba(46,107,230,.18);color:#5B9BFF}
 .coop-owner.peer{background:rgba(176,106,232,.18);color:#C58BFF}
-.coop-flash,.coop-type,.coop-choice{display:flex;flex-direction:column;align-items:center;gap:14px}
-.coop-card{position:relative;width:100%;max-width:420px;height:200px;border-radius:20px;border:0;padding:0;background:transparent;cursor:pointer;perspective:1000px}
-.coop-card-face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:20px;background:var(--surface,#161b24);border:1px solid var(--border,rgba(127,127,127,.18));backface-visibility:hidden;transition:transform .4s;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.coop-flash,.coop-type,.coop-choice,.coop-assemble{display:flex;flex-direction:column;align-items:center;gap:14px}
+.coop-card-area{position:relative;width:100%;max-width:420px;height:210px;perspective:1100px}
+.coop-card{position:absolute;inset:0;border-radius:20px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;will-change:transform;--yes:0;--no:0}
+.coop-card.dragging{cursor:grabbing}
+.coop-card.settle{transition:transform .42s cubic-bezier(.2,1.1,.3,1)}
+.coop-card.fly{transition:transform .36s ease,opacity .36s ease}
+.coop-card-in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.25,1)}
+.coop-card.flipped .coop-card-in{transform:rotateY(180deg)}
+.coop-card-face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border-radius:20px;background:var(--surface,#161b24);border:1px solid var(--border,rgba(127,127,127,.18));backface-visibility:hidden;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:14px}
 .coop-card-face.back{transform:rotateY(180deg);background:var(--accent,#2E6BE6);color:#fff;border:0}
-.coop-card.flipped .coop-card-face.front{transform:rotateY(180deg)}
-.coop-card.flipped .coop-card-face.back{transform:rotateY(360deg)}
-.coop-word{font:900 30px var(--display);text-align:center;padding:0 16px}
-.coop-tap{font-size:12px;color:var(--muted,#9aa3b0)}
+.coop-card::before,.coop-card::after{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;z-index:3}
+.coop-card::before{box-shadow:inset 0 0 0 4px #34C759;opacity:var(--yes)}
+.coop-card::after{box-shadow:inset 0 0 0 4px #E5423B;opacity:var(--no)}
+.coop-stamp{position:absolute;top:16px;padding:4px 11px;border:3.5px solid currentColor;border-radius:11px;font:800 18px var(--display);letter-spacing:.05em;pointer-events:none;z-index:4;background:var(--surface,#161b24)}
+.coop-stamp.yes{left:14px;color:#34C759;transform:rotate(-12deg);opacity:var(--yes)}
+.coop-stamp.no{right:14px;color:#E5423B;transform:rotate(12deg);opacity:var(--no)}
+.coop-card-foot{font-size:11px;opacity:.85}
+.coop-word{font:900 30px var(--display);text-align:center;padding:0 10px}
+.coop-tap{font-size:12px;color:var(--muted,#9aa3b0);text-align:center}
+.coop-mixtag{display:inline-flex;align-items:center;gap:5px;font:800 11px var(--display);text-transform:uppercase;letter-spacing:.5px;color:#C58BFF;background:rgba(176,106,232,.16);padding:4px 10px;border-radius:9px}
+.coop-save{display:inline-flex;align-items:center;gap:5px;font:700 13px var(--display);padding:7px 13px;border-radius:11px;border:1.5px solid var(--border,rgba(127,127,127,.35));background:var(--surface-2,#222a35);color:var(--fg,#fff);cursor:pointer}
+.coop-save.on-card{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.3);color:#fff}
+.coop-save:active{transform:translateY(1px)}
+.coop-save.done{opacity:.6}
+.coop-saverow{display:flex;justify-content:center}
+/* собрать слово */
+.coop-asm-built{min-height:48px;width:100%;max-width:440px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:10px;border-radius:14px;border:1.5px dashed var(--border,rgba(127,127,127,.35));background:var(--surface,#161b24)}
+.coop-asm-built.ok{border-color:#34C759;background:rgba(52,199,89,.12)}
+.coop-asm-built.bad{border-color:#E5423B;background:rgba(229,66,59,.12)}
+.coop-asm-ph{font-size:12px;color:var(--muted,#9aa3b0)}
+.coop-asm-pool{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;width:100%;max-width:440px}
+.coop-asm-tile{min-height:42px;padding:0 13px;border-radius:11px;border:0;font:800 17px var(--display);background:var(--surface-2,#222a35);color:var(--fg,#fff);cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.25)}
+.coop-asm-tile:active{transform:translateY(1px)}
+.coop-asm-tile.built{background:var(--accent,#2E6BE6);color:#fff}
+.coop-asm-tile.used{opacity:.25;pointer-events:none}
+.coop-asm-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.coop-save-list{display:flex;flex-direction:column;gap:7px;width:100%;max-width:440px;margin-bottom:6px}
+.coop-save-item{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;background:var(--surface-2,#222a35)}
+.coop-save-w{flex:1;min-width:0;text-align:left}.coop-save-w b{display:block;font-size:14px}.coop-save-w span{font-size:12px;color:var(--muted,#9aa3b0)}
 .coop-ans-row{display:flex;gap:12px;width:100%;max-width:420px}
 .coop-ans{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:66px;border-radius:16px;border:0;font:800 14px var(--display);color:#fff;cursor:pointer}
 .coop-ans:active{transform:translateY(2px)}

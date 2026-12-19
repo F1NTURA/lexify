@@ -50,11 +50,14 @@
   // skill — вероятность «хорошего» решения (0..1)
   // econ — множитель дохода бота (небольшая фора на верхних уровнях)
   // abil — использует ли способности; blast — использует ли «Взрыв»
+  // econ — множитель дохода бота (реальная фора, применяется в incomeStep)
+  // startMult — множитель стартового золота бота (фора в начале)
+  // buildBurst — сколько построек бот может поставить за одно решение (агрессия)
   const DIFFICULTY = {
-    easy:   { id: 'easy',   name: 'Лёгкая',     decision: 3.2, skill: 0.45, econ: 0.85, abil: false, blast: false, reward: 50 },
-    medium: { id: 'medium', name: 'Средняя',    decision: 2.0, skill: 0.70, econ: 1.00, abil: true,  blast: true,  reward: 100 },
-    hard:   { id: 'hard',   name: 'Сложная',    decision: 1.3, skill: 0.85, econ: 1.12, abil: true,  blast: true,  reward: 150 },
-    expert: { id: 'expert', name: 'Экспертная', decision: 0.9, skill: 0.95, econ: 1.25, abil: true,  blast: true,  reward: 250 },
+    easy:   { id: 'easy',   name: 'Лёгкая',     decision: 3.0, skill: 0.45, econ: 0.78, startMult: 1.0, buildBurst: 1, abil: false, blast: false, reward: 50 },
+    medium: { id: 'medium', name: 'Средняя',    decision: 2.0, skill: 0.68, econ: 0.98, startMult: 1.1, buildBurst: 2, abil: true,  blast: true,  reward: 100 },
+    hard:   { id: 'hard',   name: 'Сложная',    decision: 1.1, skill: 0.90, econ: 1.70, startMult: 2.0, buildBurst: 3, abil: true,  blast: true,  reward: 150 },
+    expert: { id: 'expert', name: 'Экспертная', decision: 0.75, skill: 0.97, econ: 2.40, startMult: 3.2, buildBurst: 5, abil: true,  blast: true,  reward: 250 },
   };
   const DIFF_ORDER = ['easy', 'medium', 'hard', 'expert'];
 

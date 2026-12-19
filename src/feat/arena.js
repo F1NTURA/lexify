@@ -95,7 +95,7 @@
     const g = {
       run: RUN, B, diff,
       race: { p: raceP, e: raceE },
-      res: { p: { gold: B.startGold, wood: B.startWood }, e: { gold: B.startGold, wood: B.startWood } },
+      res: { p: { gold: B.startGold, wood: B.startWood }, e: { gold: B.startGold * (diff.startMult || 1), wood: B.startWood } },
       castle: {
         p: { hp: B.castleHp, max: B.castleHp, hit: 0 },
         e: { hp: B.castleHp, max: B.castleHp, hit: 0 },
@@ -238,6 +238,7 @@
         drain += c.goldCost; wood += c.wood;
       }
     }
+    if (side === 'e') income *= (g.diff.econ || 1);   // экономическая фора бота
     r.gold += income * dt;
     if (drain > 0) {
       const need = drain * dt;
@@ -545,7 +546,7 @@
     const order = g.race.e.buildOrder;
     const combat = order.filter(id => defs[id] && defs[id].kind === 'unit');
     // 1) лесопилка пораньше (дерево)
-    if (!countKind(g, 'e', 'lumber') && r.gold >= (defs.lumber ? defs.lumber.cost.gold + 30 : 999) && sideCount(g, 'e') < g.B.maxBuildings && Math.random() < 0.7) {
+    if (!countKind(g, 'e', 'lumber') && r.gold >= (defs.lumber ? defs.lumber.cost.gold + 30 : 999) && sideCount(g, 'e') < g.B.maxBuildings) {
       if (botBuild(g, 'lumber')) return;
     }
     // 2) апгрейд (иногда)
@@ -573,15 +574,21 @@
         if (empIds.length && Math.random() < 0.5) { let sx = 0, sy = 0; for (const u of eUnits) { sx += u.x; sy += u.y; } if (castAbility(g, 'e', empIds[0], sx / eUnits.length, sy / eUnits.length)) return; }
       }
     }
-    // 5) строим боевое: то, чего меньше всего и что по карману
-    if (sideCount(g, 'e') < g.B.maxBuildings) {
+    // 5) агрессивная застройка: тратим золото пока есть (несколько построек за решение)
+    let acted = 0; const burst = g.diff.buildBurst || 2;
+    while (sideCount(g, 'e') < g.B.maxBuildings && acted < burst) {
       const afford = combat.filter(id => { const d = defs[id]; return r.gold >= d.cost.gold && r.wood >= (d.cost.wood || 0); });
-      if (afford.length) {
-        afford.sort((a, b) => countKind(g, 'e', a) - countKind(g, 'e', b));
-        const best = afford[0];
-        const pickId = Math.random() < g.diff.skill ? best : pick(afford);
-        botBuild(g, pickId);
-      }
+      if (!afford.length) break;
+      afford.sort((a, b) => countKind(g, 'e', a) - countKind(g, 'e', b));
+      const best = afford[0];
+      const pickId = Math.random() < g.diff.skill ? best : pick(afford);
+      if (!botBuild(g, pickId)) break;
+      acted++;
+    }
+    // 6) всё застроено / не по карману новое — вкладываемся в апгрейды
+    if (acted === 0) {
+      const up = g.buildings.filter(b => b.side === 'e' && !b.upgrading && b.level < 2 && r.gold >= b.def.levels[b.level + 1].up.cost);
+      while (up.length && r.gold >= up[0].def.levels[up[0].level + 1].up.cost) { const b = up.shift(); startUpgrade(g, b); }
     }
   }
 
@@ -1642,8 +1649,24 @@
       seed('p', opts.pBuild || ['coop', 'stable', 'barracks', 'lumber']);
       seed('e', opts.eBuild || g.race.e.buildOrder.filter(id => g.race.e.buildings[id].kind === 'unit').slice(0, 3));
       const dur = opts.seconds || 240, dt = opts.dt || 0.1;
+      // активный игрок (для честной оценки баланса): периодически строит/улучшает сторону 'p'
+      const pAI = opts.pAI, pEvery = opts.pDecision || 1.6; let pClock = 0;
+      const playerTurn = () => {
+        const r = g.res.p, defs = g.race.p.buildings, order = g.race.p.buildOrder;
+        const combat = order.filter(id => defs[id] && defs[id].kind === 'unit');
+        if (!countKind(g, 'p', 'lumber') && defs.lumber && r.gold >= defs.lumber.cost.gold + 30 && sideCount(g, 'p') < g.B.maxBuildings) { if (botBuild && createBuilding(g, 'p', (g.slots.find(s => s.side === 'p' && !s.b) || {}).id, 'lumber')) return; }
+        let acted = 0;
+        while (sideCount(g, 'p') < g.B.maxBuildings && acted < 2) {
+          const afford = combat.filter(id => { const d = defs[id]; return r.gold >= d.cost.gold && r.wood >= (d.cost.wood || 0); });
+          if (!afford.length) break;
+          afford.sort((a, b) => countKind(g, 'p', a) - countKind(g, 'p', b));
+          const slot = g.slots.find(s => s.side === 'p' && !s.b); if (!slot) break;
+          if (!createBuilding(g, 'p', slot.id, afford[0])) break; acted++;
+        }
+        if (!acted) { const up = g.buildings.filter(b => b.side === 'p' && !b.upgrading && b.level < 2 && r.gold >= b.def.levels[b.level + 1].up.cost); if (up.length) startUpgrade(g, up[0]); }
+      };
       let steps = 0;
-      while (!g.over && g.time < dur) { step(g, dt); steps++; if (steps > 200000) break; }
+      while (!g.over && g.time < dur) { step(g, dt); if (pAI) { pClock += dt; if (pClock >= pEvery) { pClock = 0; playerTurn(); } } steps++; if (steps > 200000) break; }
       return {
         result: g.result || (g.time >= dur ? 'timeout' : 'running'),
         time: +g.time.toFixed(1),

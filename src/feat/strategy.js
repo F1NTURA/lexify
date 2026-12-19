@@ -52,6 +52,7 @@
   const pauseSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`;
   const playSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7Z"/></svg>`;
   const rotSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>`;
+  const menuSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`;
   const brickSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="9" height="5.5" rx="1" fill="#C1562E"/><rect x="13" y="5" width="9" height="5.5" rx="1" fill="#A8461F"/><rect x="2" y="13" width="6" height="5.5" rx="1" fill="#A8461F"/><rect x="10" y="13" width="12" height="5.5" rx="1" fill="#C1562E"/></svg>`;
   const lumberSVG = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="4.5" rx="1.2" fill="#C9975A"/><rect x="2" y="12" width="20" height="4.5" rx="1.2" fill="#B07F42"/><rect x="2" y="6" width="3" height="4.5" rx="1" fill="#8A5A2E"/><rect x="2" y="12" width="3" height="4.5" rx="1" fill="#6E4A26"/></svg>`;
   const matSVG = (id, s) => id === 'brick' ? brickSVG(s) : id === 'lumber' ? lumberSVG(s) : woodSVG(s);
@@ -61,9 +62,14 @@
   function crest(race, s) {
     const f = (race && race.flag) || ['#ccc', '#999', '#ccc'];
     const w = s || 40, h = Math.round(w * 1.15);
+    const rid = race ? race.id : 'x';
+    const emblem = (race && race.emblem)
+      ? `<circle cx="20" cy="22" r="11.5" fill="rgba(0,0,0,.18)" clip-path="url(#cr${rid})"/><g transform="translate(8.6,10.2) scale(.95)">${race.emblem}</g>`
+      : '';
     return `<svg width="${w}" height="${h}" viewBox="0 0 40 46" aria-hidden="true">`
-      + `<defs><clipPath id="cr${race ? race.id : 'x'}"><path d="M4 4h32v22c0 10-9 15-16 18-7-3-16-8-16-18Z"/></clipPath></defs>`
-      + `<g clip-path="url(#cr${race ? race.id : 'x'})"><rect x="0" y="0" width="40" height="16" fill="${f[0]}"/><rect x="0" y="15" width="40" height="16" fill="${f[1]}"/><rect x="0" y="30" width="40" height="16" fill="${f[2]}"/></g>`
+      + `<defs><clipPath id="cr${rid}"><path d="M4 4h32v22c0 10-9 15-16 18-7-3-16-8-16-18Z"/></clipPath></defs>`
+      + `<g clip-path="url(#cr${rid})"><rect x="0" y="0" width="40" height="16" fill="${f[0]}"/><rect x="0" y="15" width="40" height="16" fill="${f[1]}"/><rect x="0" y="30" width="40" height="16" fill="${f[2]}"/></g>`
+      + emblem
       + `<path d="M4 4h32v22c0 10-9 15-16 18-7-3-16-8-16-18Z" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2"/></svg>`;
   }
 
@@ -2114,7 +2120,7 @@
     // 2) СВОЁ здание — всегда открыть его панель (приоритет над приказом движения, #1)
     if (b && b.fac === 0) { clearSel(); G.selBld = b; sndF('tap'); vibF(6); renderChrome(); return; }
     // 2b) чужая Ратуша без выделения — открыть дипломатию (подарки/торговля/союз)
-    if (!mine.length && b && b.fac !== 0 && b.id === 'townhall') { sndF('tap'); vibF(6); return renderDiplomacy(); }
+    if (!mine.length && b && b.fac !== 0 && b.id === 'townhall') { sndF('tap'); vibF(6); return renderDiplomacy(b.fac); }
     // 3) с выделением: враг — атака
     if (mine.length && u && u.fac !== 0 && !allied(0, u.fac)) { orderAttackUnit(mine, u); sndF('tap'); return; }
     if (mine.length && b && b.fac !== 0 && !allied(0, b.fac)) { orderAttackBld(mine, b); sndF('tap'); return; }
@@ -2132,6 +2138,20 @@
     G.sel = out; G.selBld = null; if (out.length) sndF('tap'); renderChrome();
   }
   function selectAllArmy() { clearSel(); G.sel = unitsOf(0); for (const u of G.sel) u.sel = true; renderChrome(); }
+  // быстрый выбор всех своих юнитов одного рода (для экрана «Армия»)
+  function selectByType(id) { clearSel(); G.sel = unitsOf(0).filter(u => u.type.id === id); for (const u of G.sel) u.sel = true; if (G.sel.length) sndF('tap'); renderChrome(); }
+  // быстрый выбор по классу (kind), напр. все дальнобойные/осадные
+  function selectByKind(kind) { clearSel(); G.sel = unitsOf(0).filter(u => u.type.kind === kind); for (const u of G.sel) u.sel = true; if (G.sel.length) sndF('tap'); renderChrome(); }
+  // здание-производитель данного юнита (с наименьшей очередью) — чтобы обучать прямо с экрана «Армия»
+  function producerFor(uid) {
+    const def = unitDef(uid); if (!def) return null;
+    const cand = bldsOf(0).filter(b => b.def.produces && b.def.produces.includes(uid) && (b.q ? b.q.length < 5 : true));
+    if (!cand.length) return bldsOf(0).find(b => b.def.produces && b.def.produces.includes(uid)) || null;
+    cand.sort((a, b) => (a.q ? a.q.length : 0) - (b.q ? b.q.length : 0));
+    return cand[0];
+  }
+  // быстрый пуск: найти свой силос с готовой ракетой данного класса и начать наведение
+  function launchFromStock(mid) { const silo = bldsOf(0).find(b => b.def.missiles && (b.ready || []).includes(mid)); if (silo) startLaunch(silo, mid); }
 
   /* ================================================================== */
   /*  HUD / интерфейс (HTML)                                             */
@@ -2140,6 +2160,8 @@
   function close() { runToken++; G = null; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } cv = null; ctx = null; lastTs = 0; if (escHandler) { try { document.removeEventListener('keydown', escHandler); } catch (e) { /* */ } escHandler = null; } if (root) { root.classList.add('st-closing'); const r = root; setTimeout(() => { if (r && r.parentNode) r.parentNode.removeChild(r); if (root === r) root = null; }, 200); } }
 
   const setupState = { size: 'medium', nOpp: 1, raceId: (RACES[0] && RACES[0].id) || 'egypt', diff: 'medium' };
+  // состояние вкладок новых экранов (Строить / Армия)
+  const uiState = { buildTab: 'eco', armyTab: 'ground' };
 
   function renderSetup() {
     const el = ensureRoot(); el.className = 'st-on'; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } cv = null;
@@ -2192,7 +2214,9 @@
     if (act === 'locateFight') return locateFight();
     if (act === 'quit') return confirmQuit();
     if (act === 'help') return renderHelp();
-    if (act === 'diplo') return renderDiplomacy();
+    if (act === 'diplo' || act === 'politics') return renderDiplomacy(b.dataset.fid != null ? +b.dataset.fid : null);
+    if (act === 'army') return renderArmy();
+    if (act === 'more') return renderMore();
     if (act === 'upg' || act === 'science') return renderAcademy();
     if (act === 'gather') return doGather();
     if (act === 'buildMenu') return renderBuildMenu();
@@ -2225,17 +2249,20 @@
     const eLow = showE && underPowered(0);
     const eTitle = eLow ? 'Не хватает энергии — построй станцию (добыча просела)' : 'Энергия: выработка / потребление';
     const energyHtml = showE ? `<span class="st-r energy${eLow ? ' low' : ''}" title="${esc(eTitle)}">⚡<b>${eProd}/${eUse}</b></span>` : '';
+    const army = unitsOf(0).length;
+    const armyTitle = `Армия: ${army} воинов (насел. ${popUsed(0)}/${popCap(0)}). Нажми — экран «Армия».`;
     head.innerHTML = `<div class="st-res">
       <span class="st-r" title="Золото">${COINIC}<b>${f.gold}</b></span><span class="st-r" title="Еда">${foodSVG(15)}<b>${f.food}</b></span><span class="st-r" title="Древесина">${woodSVG(15)}<b>${f.wood}</b></span>
       ${matHtml}
       ${showU ? `<span class="st-r uran" title="Уран">☢<b>${f.uran}</b></span>` : ''}
       ${energyHtml}
-      <span class="st-r pop" title="${esc(popTitle)}">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span></div>
+      <span class="st-r pop" title="${esc(popTitle)}">${ic('shield', 15)}<b>${popUsed(0)}/${popCap(0)}</b></span>
+      <span class="st-r army" data-act="army" role="button" title="${esc(armyTitle)}">⚔<b>${army}</b></span></div>
       <div class="st-time" title="Год и эпоха">${dk < 0.5 ? sunSVG(16) : moonSVG(16)}<b>${G.year}</b><span class="st-era">${esc((ERAS[f.era] || {}).short || '')}</span></div>
-      <div class="st-top-b"><button class="st-ib ${G.paused ? 'on' : ''}" data-act="pause" aria-label="Пауза">${G.paused ? playSVG(18) : pauseSVG(18)}</button><button class="st-ib" data-act="diplo">${ic('flag', 18)}</button><button class="st-ib" data-act="help">${ic('book', 18)}</button><button class="st-ib" data-act="quit">${ic('x', 18)}</button></div>`;
+      <div class="st-top-b"><button class="st-ib ${G.paused ? 'on' : ''}" data-act="pause" aria-label="Пауза">${G.paused ? playSVG(18) : pauseSVG(18)}</button><button class="st-ib" data-act="more" aria-label="Меню">${menuSVG(18)}</button></div>`;
     const leg = root.querySelector('#st-legend');
-    // #5: в легенде явно — здания (⌂) и воины (⚔), с подсказкой при наведении
-    if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg" title="${esc((x.isPlayer ? 'Ты' : x.name))}: зданий ${bldsOf(x.id).length}, воинов ${unitsOf(x.id).length}"><i style="background:${x.color}"></i>${esc(x.isPlayer ? 'Ты' : x.name)} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${ic('sword', 10)}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
+    // #5: в легенде — герб расы, цвет фракции, здания (⌂) и воины (⚔); тап по чужому открывает его карточку в «Политике»
+    if (leg) leg.innerHTML = G.factions.filter(x => x.alive).map(x => `<span class="st-lg" ${x.id !== 0 ? `data-act="politics" data-fid="${x.id}" role="button"` : ''} title="${esc((x.isPlayer ? 'Ты' : x.name))}: зданий ${bldsOf(x.id).length}, воинов ${unitsOf(x.id).length}"><i style="background:${x.color}"></i>${x.race ? `<span class="st-lg-cr">${crest(x.race, 13)}</span>` : ''}${esc(x.isPlayer ? 'Ты' : (x.race ? x.race.name : x.name))} · ${bldsOf(x.id).length}${ic('castle', 10)} ${unitsOf(x.id).length}${ic('sword', 10)}${x.id !== 0 && allied(0, x.id) ? ' ' + ic('check', 10) : ''}</span>`).join('');
   }
 
   function updateBanner() {
@@ -2254,12 +2281,15 @@
     const pan = el.querySelector('#st-panel'), bar = el.querySelector('#st-bar');
     pan.innerHTML = panelHTML();
     const f = facOf(0);
+    const army = unitsOf(0).length;
+    const offers = G.factions.some(x => x.id !== 0 && x.alive && x._wantsTrade);
     bar.innerHTML = `
-      <button class="st-abtn ${f.gatherCd > 0 ? 'cd' : 'gold'}" data-act="gather" title="Ответь на слово — получи золото, еду и дерево">${COINIC} ${f.gatherCd > 0 ? Math.ceil(f.gatherCd) + 'с' : 'Сбор'}<small class="st-abtn-sub">слово → ресурсы</small></button>
-      <button class="st-abtn" data-act="buildMenu">${ic('castle', 17)} Строить</button>
-      <button class="st-abtn" data-act="science">${ic('book', 17)} Наука</button>
-      <button class="st-abtn ${G.selectMode ? 'on' : ''}" data-act="selectMode">${ic('target', 17)} Рамка</button>
-      <button class="st-abtn" data-act="selAll">${ic('flag', 17)} Все</button>`;
+      <button class="st-abtn door gold ${f.gatherCd > 0 ? 'cd' : ''}" data-act="gather" title="Ответь на слово — получи золото, еду и дерево">${COINIC}<span>${f.gatherCd > 0 ? Math.ceil(f.gatherCd) + 'с' : 'Сбор'}</span></button>
+      <button class="st-abtn door build" data-act="buildMenu">${ic('castle', 18)}<span>Строить</span></button>
+      <button class="st-abtn door army" data-act="army">⚔<span>Армия${army ? ' <i class="st-badge">' + army + '</i>' : ''}</span></button>
+      <button class="st-abtn door ally" data-act="politics">${ic('flag', 18)}<span>Политика${offers ? ' <i class="st-badge dot"></i>' : ''}</span></button>
+      <button class="st-abtn door build" data-act="science">${ic('book', 18)}<span>Наука</span></button>
+      <button class="st-abtn door" data-act="more">${menuSVG(18)}<span>Ещё</span></button>`;
   }
   function panelHTML() {
     if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} <b>${esc(m.name)}</b>: тапни — навести прицел (карту можно двигать/масштабировать), <b>двойной тап</b> по точке — пуск.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
@@ -2329,28 +2359,131 @@
     mech:    '<path d="M9 4h6v5H9zM11 6.5h2M11 9l-3 11M13 9l3 11M6 20h4M14 20h4M9.2 6 6 7.2m8.8-1.2 3.2 1.2"/>', // шагоход (двуногий робот)
   };
   const uMenuIcon = (id, s) => { const p = UICON[id]; const sz = s || 20; return p ? `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>` : ic('sword', sz); };
+  const BUILD_TABS = [
+    { id: 'eco', name: 'Экономика', ic: 'coin' },
+    { id: 'war', name: 'Военные', ic: 'sword' },
+    { id: 'sci', name: 'Наука', ic: 'book' },
+    { id: 'energy', name: 'Энергия', ic: 'bolt' },
+    { id: 'special', name: 'Особое', ic: 'star' },
+  ];
+  function buildCard(b, f) {
+    const c = effBldCost(f, b);
+    const reqNote = b.req === 'gold' ? ' · на золотой жиле' : b.req === 'uran' ? ' · на урановой жиле' : '';
+    const reason = buildReason(b, f);
+    const dis = !!reason;
+    const matc = MATERIALS.filter(m => c[m.id]).map(m => ' ' + matSVG(m.id, 11) + c[m.id]).join('');
+    const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}${matc}</span>`;
+    const tail = dis ? `${cost}<span class="st-reason">${esc(reason)}</span>` : `${cost}<span class="st-ok">${ic('check', 12)} можно</span>`;
+    return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${bMenuIcon(b.id, 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
+  }
   function renderBuildMenu() {
     const f = facOf(0);
-    const rows = BUILDINGS.filter(b => b.id !== 'townhall').map(b => {
-      const c = effBldCost(f, b);
-      const reqNote = b.req === 'gold' ? ' · на золотой жиле' : b.req === 'uran' ? ' · на урановой жиле' : '';
-      const reason = buildReason(b, f);
-      const dis = !!reason;
-      const matc = MATERIALS.filter(m => c[m.id]).map(m => ' ' + matSVG(m.id, 11) + c[m.id]).join('');
-      const cost = `<span class="st-cost">${COINIC}${c.gold}${c.food ? ' ' + foodSVG(11) + c.food : ''} ${woodSVG(11)}${c.wood}${matc}</span>`;
-      const tail = dis ? `${cost}<span class="st-reason">${esc(reason)}</span>` : `${cost}<span class="st-ok">${ic('check', 12)} можно</span>`;
-      return `<button class="st-opt ${dis ? 'dis' : 'go'}" data-bld="${b.id}" ${dis ? 'disabled' : ''}><span class="st-opt-i">${bMenuIcon(b.id, 20)}</span><span class="st-opt-m"><b>${esc(b.name)}</b><small>${esc(b.desc)}${reqNote}</small></span><span class="st-opt-c col">${tail}</span></button>`;
+    // доступные вкладки — только те, где есть здания этой/будущих эпох (townhall не строим)
+    const inTab = (b, t) => (b.cat || 'special') === t;
+    const list = BUILDINGS.filter(b => b.id !== 'townhall');
+    if (!list.some(b => inTab(b, uiState.buildTab))) uiState.buildTab = 'eco';
+    const tabIc = id => id === 'energy' ? '⚡' : id === 'eco' ? COINIC : ic(id === 'war' ? 'sword' : id === 'sci' ? 'book' : 'star', 14);
+    const tabs = BUILD_TABS.map(t => {
+      const n = list.filter(b => inTab(b, t.id) && b.era <= f.era).length;   // сколько сейчас доступно
+      return `<button class="st-tab ${uiState.buildTab === t.id ? 'on' : ''}" data-btab="${t.id}">${tabIc(t.id)} ${esc(t.name)}${n ? `<i class="st-tcount">${n}</i>` : ''}</button>`;
     }).join('');
+    const rows = list.filter(b => inTab(b, uiState.buildTab)).sort((a, b) => a.era - b.era).map(b => buildCard(b, f)).join('') || '<p class="st-note">В этой категории пока ничего.</p>';
     const hasGoldNear = !!goldTileNear(f);
-    const veinHint = `<p class="st-note">Шахту ставь на золотую жилу, урановую — на урановую жилу. Жилы видны на карте и на миникарте (внизу слева). ${hasGoldNear ? 'Золотая жила рядом есть ✓' : 'Золотой жилы рядом нет — расширяйся войсками/зданиями к ближайшей.'}</p>`;
-    const sub = subSheet(`<div class="st-sub-h"><b>Строительство</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Выбери здание (зелёные — можно строить). Потом на карте подсветятся СИНИЕ клетки, куда тапнуть. ${woodSVG(13)} Для любой постройки нужна древесина.</p>${rows}${veinHint}`);
+    const veinHint = uiState.buildTab === 'eco' ? `<p class="st-note">Шахту ставь на золотую жилу, урановую — на урановую жилу. Жилы видны на карте и миникарте. ${hasGoldNear ? 'Золотая жила рядом есть ✓' : 'Золотой жилы рядом нет — расширяйся к ближайшей.'}</p>` : '';
+    const sub = subSheet(`<div class="st-sub-h"><b>${ic('castle', 17)} Строить</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><div class="st-tabs">${tabs}</div><p class="st-note">Зелёные — можно строить. Выбери — и на карте подсветятся СИНИЕ клетки. ${woodSVG(13)} Нужна древесина.</p>${rows}${veinHint}`);
     sub.onclick = e => {
       if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const tb = e.target.closest('[data-btab]'); if (tb) { uiState.buildTab = tb.dataset.btab; sndF('tap'); return renderBuildMenu(); }
       const b = e.target.closest('[data-bld]'); if (!b || b.disabled) return;
       const def = bldDef(b.dataset.bld); const valid = placeValid(def, 0);
       if (!valid.length) { toastF(`<span>${esc(buildReason(def, f) || 'Нет места')}</span>`); sndF('wrong'); return; }
       G.placing = def.id; G.placeSet = new Set(valid.map(t => t.i)); G._ghost = null;
       closeSub(); sndF('tap'); renderChrome();
+    };
+  }
+  /* ---- ЭКРАН «АРМИЯ»: ростер по родам войск + быстрый выбор + найм + ракеты/ПВО ---- */
+  const ARMY_TABS = [
+    { id: 'ground', name: 'Наземные', ic: 'sword' },
+    { id: 'air', name: 'Авиация', ic: 'target' },
+    { id: 'missiles', name: 'Ракеты', ic: 'flame' },
+    { id: 'defense', name: 'ПВО', ic: 'shield' },
+  ];
+  // человекочитаемый класс рода войск
+  const KIND_NAME = { inf: 'Пехота', rng: 'Стрелки', cav: 'Конница', siege: 'Осадные', tank: 'Бронетехника', mech: 'Шагоходы' };
+  function renderArmy() {
+    const f = facOf(0), cap = popCap(0), used = popUsed(0);
+    const army = unitsOf(0);
+    const counts = {}; for (const u of army) counts[u.type.id] = (counts[u.type.id] || 0) + 1;
+    const tabs = ARMY_TABS.map(t => `<button class="st-tab ${uiState.armyTab === t.id ? 'on' : ''}" data-atab="${t.id}">${ic(t.ic, 14)} ${esc(t.name)}</button>`).join('');
+    let body = '';
+    if (uiState.armyTab === 'ground') {
+      // перечисляем все наземные рода, что игрок ИМЕЕТ или может обучать (по эпохе)
+      const ground = UNITS.filter(u => u.era <= f.era || counts[u.id]);
+      const rows = ground.map(u => {
+        const have = counts[u.id] || 0;
+        const prod = producerFor(u.id);
+        const canTrain = prod && u.era <= f.era;
+        const c = uCost(u);
+        const trainDis = !canTrain || used + u.pop > cap || !canPay(f, c);
+        const sel = have ? `<button class="st-btn sm" data-seltype="${u.id}">${ic('target', 13)} Выделить ${have}</button>` : '';
+        const train = prod ? `<button class="st-btn sm ${trainDis ? 'accent soft' : 'accent'}" data-train="${u.id}" ${trainDis ? 'disabled' : ''}>+ Обучить <span class="st-cost">${COINIC}${c.gold}</span></button>` : `<small class="st-note" style="margin:0">нужно здание найма</small>`;
+        const stat = `⚔${u.dmg} · ❤${u.hp}${u.range > 1 ? ' · дальн.' : ''} · ${u.pop} насел.`;
+        return `<div class="st-rost ${have ? '' : 'empty'}"><span class="st-opt-i">${uMenuIcon(u.id, 20)}</span><span class="st-opt-m"><b>${esc(u.name)} <span class="st-cnt">×${have}</span></b><small>${KIND_NAME[u.kind] || ''} · ${stat}</small></span><div class="st-rost-a">${sel}${train}</div></div>`;
+      }).join('');
+      body = `<div class="st-acts" style="margin-bottom:8px"><button class="st-btn accent wide" data-act2="selAll">${ic('flag', 15)} Выделить всю армию (${army.length})</button></div>${rows || '<p class="st-note">Войск пока нет — обучай в Казарме/Лагере/Заводе.</p>'}`;
+    } else if (uiState.armyTab === 'air') {
+      const airports = bldsOf(0).filter(b => b.def.airport).length;
+      body = `<p class="st-note">Управляемых авиа-юнитов в игре нет. Гражданские авиалинии и переброску войск даёт <b>Аэропорт</b> (построено: ${airports}). Выбери аэропорт на карте → «Переброска войск».</p>`;
+    } else if (uiState.armyTab === 'missiles') {
+      // ракеты в запасе по классам (суммарно по всем силосам) + очередь разработки
+      const silos = bldsOf(0).filter(b => b.def.missiles);
+      const ready = {}; let queued = 0;
+      for (const s of silos) { for (const mid of (s.ready || [])) ready[mid] = (ready[mid] || 0) + 1; queued += (s.q || []).length; }
+      if (!silos.length) body = `<p class="st-note">Нет Ракетной шахты. Построй её (эпоха Будущее), чтобы разрабатывать и запускать ракеты — вплоть до ядерной.</p>`;
+      else {
+        const rows = MISSILES.map(m => {
+          const n = ready[m.id] || 0;
+          const launch = n ? `<button class="st-btn sm accent" data-mlaunch="${m.id}">${ic('target', 13)} Пуск (${n})</button>` : `<small class="st-note" style="margin:0">нет готовых · разработай в силосе</small>`;
+          return `<div class="st-rost ${n ? '' : 'empty'}"><span class="st-opt-i">${ic('flame', 20)}</span><span class="st-opt-m"><b>${esc(m.name)} <span class="st-cnt">×${n}</span></b><small>урон ${m.dmg} · радиус ${m.radius}</small></span><div class="st-rost-a">${launch}</div></div>`;
+        }).join('');
+        body = `<p class="st-note">Шахт: ${silos.length}${queued ? ` · в разработке: ${queued}` : ''}. Разработка — в самом силосе (тап по нему на карте).</p>${rows}`;
+      }
+    } else {
+      const pvo = bldsOf(0).filter(b => b.def.aa);
+      const rows = pvo.length ? pvo.map(b => `<div class="st-rost"><span class="st-opt-i">${bMenuIcon('pvo', 20)}</span><span class="st-opt-m"><b>${esc(b.def.name)} <span class="st-cnt">ур.${b.lvl || 1}</span></b><small>радиус ${(b.def.range * (1 + 0.08 * ((b.lvl || 1) - 1))).toFixed(1)} · перехват ${Math.round((b.def.aaChance || .9) * (1 + 0.3 * ((b.lvl || 1) - 1)) * 100)}%</small></span></div>`).join('') : `<p class="st-note">ПВО не построено. ПВО «Закрыть небо» сбивает вражеские ракеты в своём радиусе (эпоха Современность). Строй во вкладке «Строить → Военные».</p>`;
+      body = rows;
+    }
+    const sub = subSheet(`<div class="st-sub-h"><b>⚔ Армия · ${used}/${cap}</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><div class="st-tabs">${tabs}</div>${body}`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const tb = e.target.closest('[data-atab]'); if (tb) { uiState.armyTab = tb.dataset.atab; sndF('tap'); return renderArmy(); }
+      const a2 = e.target.closest('[data-act2]'); if (a2) { if (a2.dataset.act2 === 'selAll') { selectAllArmy(); closeSub(); } return; }
+      const st = e.target.closest('[data-seltype]'); if (st) { selectByType(st.dataset.seltype); closeSub(); return; }
+      const tr = e.target.closest('[data-train]'); if (tr && !tr.disabled) { const prod = producerFor(tr.dataset.train); if (prod) { doTrain(prod, tr.dataset.train); renderArmy(); } return; }
+      const ml = e.target.closest('[data-mlaunch]'); if (ml) { launchFromStock(ml.dataset.mlaunch); return; }
+    };
+  }
+  /* ---- ЭКРАН «ЕЩЁ»: второстепенные действия вынесены с главной панели ---- */
+  function renderMore() {
+    const names = ['С', 'В', 'Ю', 'З'];
+    const sub = subSheet(`<div class="st-sub-h"><b>${menuSVG(17)} Ещё</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div>
+      <div class="st-more">
+        <button class="st-opt" data-more="selAll"><span class="st-opt-i">${ic('flag', 20)}</span><span class="st-opt-m"><b>Выделить всю армию</b><small>вся армия под управление</small></span></button>
+        <button class="st-opt ${G.selectMode ? 'go' : ''}" data-more="selectMode"><span class="st-opt-i">${ic('target', 20)}</span><span class="st-opt-m"><b>Рамка выделения ${G.selectMode ? '(вкл)' : '(выкл)'}</b><small>выделять войска прямоугольником</small></span></button>
+        <button class="st-opt" data-more="rotate"><span class="st-opt-i">${rotSVG(20)}</span><span class="st-opt-m"><b>Повернуть карту · вид с ${names[G.rot || 0]}</b><small>заглянуть за гору</small></span></button>
+        <button class="st-opt" data-more="pause"><span class="st-opt-i">${G.paused ? playSVG(20) : pauseSVG(20)}</span><span class="st-opt-m"><b>${G.paused ? 'Продолжить' : 'Пауза'}</b><small>остановить/возобновить игру</small></span></button>
+        <button class="st-opt" data-more="help"><span class="st-opt-i">${ic('book', 20)}</span><span class="st-opt-m"><b>Как играть</b><small>правила и подсказки</small></span></button>
+        <button class="st-opt dis" data-more="quit" style="opacity:1"><span class="st-opt-i" style="color:var(--red-ink,#e5383b)">${ic('x', 20)}</span><span class="st-opt-m"><b>Покинуть битву</b><small>выйти из партии</small></span></button>
+      </div>`);
+    sub.onclick = e => {
+      if (e.target.closest('[data-sub="close"]')) return closeSub();
+      const m = e.target.closest('[data-more]'); if (!m) return; const a = m.dataset.more;
+      if (a === 'selAll') { selectAllArmy(); closeSub(); }
+      else if (a === 'selectMode') { G.selectMode = !G.selectMode; sndF('tap'); renderChrome(); renderMore(); }
+      else if (a === 'rotate') { closeSub(); rotateView(); }
+      else if (a === 'pause') { G.paused = !G.paused; lastTs = 0; sndF('tap'); renderChrome(); renderMore(); }
+      else if (a === 'help') { renderHelp(); }
+      else if (a === 'quit') { confirmQuit(); }
     };
   }
   function renderTrainMenu(b) {
@@ -2392,19 +2525,31 @@
     sub.onclick = e => { if (e.target.closest('[data-sub="close"]')) return closeSub(); const l = e.target.closest('[data-launch]'); if (l) return startLaunch(silo, l.dataset.launch); const d = e.target.closest('[data-dev]'); if (d && !d.disabled) doDevelopMissile(silo, d.dataset.dev); };
   }
   function relMeter(v) { const pct = (v + 100) / 2; const col = v >= ALLY ? 'var(--green-ink,#30a14e)' : v <= -40 ? 'var(--red-ink,#e5383b)' : 'var(--gold-ink,#B87D0A)'; return `<div class="st-rel"><i style="width:${pct}%;background:${col}"></i></div>`; }
-  function renderDiplomacy() {
-    const rows = G.factions.filter(f => f.id !== 0 && f.alive).map(f => {
-      const v = rel(0, f.id), status = relStatus(v), war = v <= WARTH, ally = v >= ALLY;
-      const statCls = ally ? 'ally' : war ? 'war' : 'neu';
-      const offer = f._wantsTrade ? `<span class="st-offer">${ic('swap', 12)} предлагает торговлю</span>` : '';
+  // статусная «пилюля» с цветным маркером
+  function statusPill(v) {
+    if (v >= ALLY) return `<span class="st-pill ally">🟢 Союз</span>`;
+    if (v <= WARTH) return `<span class="st-pill war">🔴 Война</span>`;
+    return `<span class="st-pill neu">⚪ Нейтралитет</span>`;
+  }
+  function renderDiplomacy(focusFid) {
+    const cards = G.factions.filter(f => f.id !== 0 && f.alive).map(f => {
+      const v = rel(0, f.id), war = v <= WARTH, ally = v >= ALLY;
+      const offer = f._wantsTrade ? `<span class="st-offer">${ic('swap', 12)} хотят торговать</span>` : '';
       const gift = `<button class="st-btn sm" data-gift="${f.id}">${COINIC} Подарить 50</button>`;
       const trade = `<button class="st-btn sm ${war ? 'soft' : ''}" data-trade="${f.id}" ${war ? 'disabled' : ''}>${ic('swap', 14)} Торговать</button>`;
-      const alli = ally ? `<span class="st-ally">${ic('check', 13)} союз</span>` : `<button class="st-btn sm" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`;
-      // #1: пока не воюем — можно объявить войну (разрывает союз, открывает путь к победе над бывшим союзником)
-      const warBtn = war ? `<span class="st-stat war">война</span>` : `<button class="st-btn sm soft" data-war="${f.id}">${ic('flame', 14)} Объявить войну</button>`;
-      return `<div class="st-diprow"><div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.pers ? f.pers.name : ''}</small></div>${relMeter(v)}<div class="st-dip-bot"><small><span class="st-stat ${statCls}">${status}</span> · ${v > 0 ? '+' : ''}${v}</small>${offer}</div><div class="st-acts" style="margin-top:7px">${gift}${trade}${alli}${warBtn}</div></div>`;
+      const alli = ally ? `<span class="st-ally">${ic('check', 13)} союзник</span>` : `<button class="st-btn sm ally-b" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`;
+      const warBtn = war ? '' : `<button class="st-btn sm war-b" data-war="${f.id}">${ic('flame', 14)} Объявить войну</button>`;
+      const race = f.race ? f.race.name : '';
+      return `<div class="st-fac ${ally ? 'is-ally' : war ? 'is-war' : ''}" data-fcard="${f.id}">
+        <div class="st-fac-top">
+          <span class="st-fac-crest">${crest(f.race, 34)}</span>
+          <div class="st-fac-id"><b>${esc(race || f.name)}</b><small>${esc(f.name)}${f.pers ? ' · ' + f.pers.name : ''}</small></div>
+          <span class="st-swatch" style="background:${f.color}" title="Цвет на карте"></span>
+        </div>
+        <div class="st-fac-rel">${relMeter(v)}<div class="st-fac-relrow">${statusPill(v)}<small>${v > 0 ? '+' : ''}${v}</small>${offer}</div></div>
+        <div class="st-acts st-fac-acts">${gift}${trade}${alli}${warBtn}</div></div>`;
     }).join('');
-    const sub = subSheet(`<div class="st-sub-h"><b>Дипломатия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Подарки и торговля поднимают отношения. Союз (порог ${ALLY}) — через верный ответ на слово; с теми, кто в войне (${WARTH} и ниже), торговать нельзя.</p>${rows || '<p class="st-note">Соперников не осталось.</p>'}`);
+    const sub = subSheet(`<div class="st-sub-h"><b>${ic('flag', 17)} Политика</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Подарки и торговля крепят отношения. Союз (порог ${ALLY}) — через верный ответ на слово; с врагами (${WARTH} и ниже) торговать нельзя. Тап по вражеской Ратуше на карте открывает её карточку.</p><div class="st-facs">${cards || '<p class="st-note">Соперников не осталось.</p>'}</div>`);
     sub.onclick = e => {
       if (e.target.closest('[data-sub="close"]')) return closeSub();
       const g = e.target.closest('[data-gift]'); if (g) return doGift(+g.dataset.gift, 50);
@@ -2412,6 +2557,8 @@
       const wr = e.target.closest('[data-war]'); if (wr) return doDeclareWar(+wr.dataset.war);
       const b = e.target.closest('[data-diplo]'); if (b) return doDiplomacy(+b.dataset.diplo);
     };
+    // фокус на карточке конкретной фракции (тап по её Ратуше/легенде)
+    if (focusFid != null) { try { const card = sub.querySelector(`[data-fcard="${focusFid}"]`); if (card) { card.classList.add('focus'); setTimeout(() => { try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e2) { card.scrollIntoView(); } }, 30); } } catch (e3) { /* */ } }
   }
   function renderTrade(fid) {
     const o = facOf(fid); if (!o || !o.alive) return renderDiplomacy();
@@ -2676,6 +2823,82 @@
 .st-btn .st-cost svg{width:12px;height:12px;vertical-align:-2px}
 `);
 
+  /* ============================================================= */
+  /*  РЕДИЗАЙН HUD: 3 слоя + единый визуальный язык                */
+  /* ============================================================= */
+  addCSSf(`
+/* 1) ВЕРХНЯЯ ПАНЕЛЬ — тёмные контрастные «пилюли» (конец светлого-на-светлом) */
+.st-game .st-top{background:linear-gradient(180deg,#eef3f9,#e3eaf3)}
+.st-r{background:#1b2431;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.st-r b{color:#fff}
+.st-r svg{filter:drop-shadow(0 0 1px rgba(0,0,0,.35))}
+.st-r.uran{background:#14321a}.st-r.uran b{color:#9BEB78}
+.st-r.mat{background:#2e1d14}.st-r.mat b{color:#F0A878}
+.st-r.energy{background:#33290d}.st-r.energy b{color:#FFCF5A}
+.st-r.energy.low{background:#3a1416}.st-r.energy.low b{color:#FF8A8A}
+.st-r.pop{background:#1b2431}
+.st-r.army{background:#331a22;box-shadow:inset 0 0 0 1px rgba(255,120,120,.4);cursor:pointer}
+.st-r.army b{color:#FFC7C7}
+.st-time{background:#1b2431;color:#eaf0f8}.st-time b{color:#fff}
+.st-era{color:#7fb6ff}
+.st-ib{background:#1b2431;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.st-ib.on{background:linear-gradient(180deg,#5B8DEF,#2E6BE6);color:#fff}
+.st-legend{background:linear-gradient(180deg,#eef3f9,#e3eaf3)}
+.st-lg{background:#1b2431;color:#e6ecf4}
+.st-lg-cr{display:inline-flex;vertical-align:-3px;margin:0 2px 0 1px}.st-lg-cr svg{width:12px;height:14px}
+/* 2) НИЖНЯЯ КОМАНДНАЯ ПАНЕЛЬ — 6 «дверей» единого стиля */
+.st-bar{gap:5px}
+.st-abtn.door{flex-direction:column;gap:3px;min-width:0;padding:7px 2px;min-height:52px}
+.st-abtn.door>svg,.st-abtn.door{font-size:11px}
+.st-abtn.door>svg{width:19px;height:19px}
+.st-abtn.door>span{font-size:10.5px;line-height:1;font-weight:800;display:inline-flex;align-items:center;gap:3px}
+.st-abtn.door.cd{opacity:.6}
+.st-abtn.door.build>svg{color:#2E6BE6}
+.st-abtn.door.ally>svg{color:#2E8B4E}
+.st-abtn.door.army{color:#8a1f2b}
+.st-badge{font-style:normal;font-size:9px;font-weight:800;background:rgba(0,0,0,.18);color:inherit;padding:0 4px;border-radius:6px}
+.st-badge.dot{display:inline-block;width:7px;height:7px;padding:0;border-radius:50%;background:var(--red-ink,#e5383b)}
+/* ТАБЫ (Строить / Армия) */
+.st-tabs{display:flex;gap:6px;overflow-x:auto;margin:2px 0 10px;-webkit-overflow-scrolling:touch}
+.st-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border-radius:999px;background:var(--sheet-surface,rgba(120,130,150,.14));color:var(--fg-2,#667);font-weight:800;font-size:12.5px;border:0;white-space:nowrap}
+.st-tab svg,.st-tab .coin{width:14px;height:14px;vertical-align:-2px}
+.st-tab.on{background:linear-gradient(180deg,#5B8DEF,#2E6BE6);color:#fff;box-shadow:0 3px 8px rgba(46,107,230,.3)}
+.st-tcount{font-size:10px;background:rgba(0,0,0,.14);padding:0 5px;border-radius:7px;margin-left:1px}
+.st-tab.on .st-tcount{background:rgba(255,255,255,.26)}
+/* РОСТЕР (Армия) — единый «card» */
+.st-rost{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:15px;background:var(--surface,#fff);box-shadow:0 2px 8px rgba(20,30,60,.08),inset 0 0 0 1px rgba(127,140,160,.12);margin-bottom:8px}
+.st-rost.empty{opacity:.66}
+.st-cnt{font-size:12.5px;color:var(--accent,#2E6BE6);font-weight:800}
+.st-rost.empty .st-cnt{color:var(--fg-2,#999)}
+.st-rost-a{flex:none;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.st-btn.accent{background:linear-gradient(180deg,#5B8DEF,#2E6BE6);color:#fff}
+.st-btn.accent .st-cost{color:#fff}
+.st-btn.accent.soft{background:var(--sheet-surface,rgba(127,127,127,.12));color:var(--fg-2,#999)}
+/* КАРТОЧКИ ФРАКЦИЙ (Политика) */
+.st-facs{display:flex;flex-direction:column;gap:10px}
+.st-fac{padding:12px;border-radius:16px;background:var(--surface,#fff);border-left:4px solid var(--neutral,#9AA0A8);box-shadow:0 2px 10px rgba(20,30,60,.1),inset 0 0 0 1px rgba(127,140,160,.1)}
+.st-fac.is-ally{border-left-color:var(--green-ink,#30a14e)}
+.st-fac.is-war{border-left-color:var(--red-ink,#e5383b)}
+.st-fac.focus{box-shadow:0 0 0 2px var(--accent,#2E6BE6),0 8px 22px rgba(46,107,230,.3)}
+.st-fac-top{display:flex;align-items:center;gap:10px}
+.st-fac-crest{flex:none;line-height:0}
+.st-fac-id{flex:1;min-width:0}.st-fac-id b{font-size:15px}.st-fac-id small{display:block;color:var(--fg-2,#888);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-swatch{flex:none;width:22px;height:22px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),0 1px 3px rgba(0,0,0,.2)}
+.st-fac-rel{margin:9px 0 2px}
+.st-fac-relrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.st-fac-relrow small{color:var(--fg-2,#888);font-weight:800}
+.st-pill{font-weight:800;font-size:11px;padding:3px 9px;border-radius:999px}
+.st-pill.ally{background:rgba(48,161,78,.18);color:#1f8f42}
+.st-pill.war{background:rgba(229,56,59,.18);color:#d4342f}
+.st-pill.neu{background:rgba(127,127,127,.18);color:var(--fg-2,#777)}
+.st-fac-acts{margin-top:10px}
+.st-fac-acts .st-btn{min-width:0;flex:1 1 44%;font-size:12.5px;padding:0 9px}
+.st-btn.war-b{color:var(--red-ink,#e5383b)}
+.st-btn.ally-b{color:#1f8f42}
+.st-more{display:flex;flex-direction:column;gap:3px}
+@media (max-width:420px){ .st-abtn.door>span{font-size:9.5px} .st-abtn.door{padding:6px 1px} }
+`);
+
   /* ================================================================== */
   /*  Точка входа                                                        */
   /* ================================================================== */
@@ -2695,6 +2918,7 @@
       unitDef, bldDef, missDef, MISSILES, ERAS, uCost,
       doBuildingUpgrade, bldUpgradeCost, doGift, doBuy, doSell, facSells, facWants, facMakes, unitPrice, accrueMaterials, tickBuilding, MATERIALS, TRADE,
       energyProd, energyUse, energyFactor, underPowered, tickAirDefense, tickPlanes, doAirlift, rotateView, screenToTileF, rotXY, unrotXY, onBldKilled, ENERGY,
+      renderDiplomacy, renderArmy, renderBuildMenu, renderMore, renderAcademy, renderTrade, crest, panelHTML, selectByType, producerFor, uiState,
     };
   } catch (e) { /* */ }
 })();

@@ -24,18 +24,25 @@
   const eraNeed = toEra => toEra + 1; // верных ответов на слово для завершения
 
   /* ---------- РАСЫ ---------- */
+  // emblem — внутренняя SVG-разметка герба (viewBox 0 0 24 24), рисуется поверх полос флага.
   const RACES = [
     { id: 'egypt', name: 'Египет', color: '#E0A500', flag: ['#E8C84B', '#1F6FB2', '#E8C84B'],
+      emblem: '<path d="M3 18 12 8 21 18Z" fill="#D9A441"/><path d="M3 18h18" stroke="#6E4E16" stroke-width="1.2"/><circle cx="12" cy="6.5" r="3" fill="#FFE07A" stroke="#C98A1E" stroke-width="1"/>',
       tag: 'Золото +40%', desc: 'Пустынные рудокопы: копи дают куда больше золота.', bonus: { goldMul: 1.40 } },
     { id: 'rome', name: 'Рим', color: '#C0352B', flag: ['#B0231B', '#E8C84B', '#B0231B'],
+      emblem: '<path d="M12 10c-2.6-2.2-5.4-2.4-8-1 2 1 3.4 2.3 4.8 3.8-1.4 0-2.8.5-3.8 1.6 1.9-.4 3.4 0 4.8 1 .3 1.4 1.1 2.4 2.2 2.8 1.1-.4 1.9-1.4 2.2-2.8 1.4-1 2.9-1.4 4.8-1-1-1.1-2.4-1.6-3.8-1.6 1.4-1.5 2.8-2.8 4.8-3.8-2.6-1.4-5.4-1.2-8 1Z" fill="#EBD27A" stroke="#7A5A14" stroke-width=".5"/><circle cx="12" cy="9.4" r="1.1" fill="#7A5A14"/>',
       tag: 'Живучесть +25%, башни крепче', desc: 'Легионы и крепости: войска живучее, башни сильнее.', bonus: { hpMul: 1.25, towerMul: 1.4 } },
     { id: 'vikings', name: 'Викинги', color: '#3E7CB1', flag: ['#2C5F82', '#CBD7E0', '#2C5F82'],
+      emblem: '<path d="M6.5 6 17.5 18M17.5 6 6.5 18" stroke="#9A5A30" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 6C4.6 5.7 3.1 6.6 2.7 8.4c1.8.5 3.2.1 3.8-1ZM6.5 6C8.4 5.7 9.9 6.6 10.3 8.4c-1.8.5-3.2.1-3.8-1Z" fill="#E6EDF3" stroke="#7E8B96" stroke-width=".4"/><path d="M17.5 6c1.9-.3 3.4.6 3.8 2.4-1.8.5-3.2.1-3.8-1ZM17.5 6c-1.9-.3-3.4.6-3.8 2.4 1.8.5 3.2.1 3.8-1Z" fill="#E6EDF3" stroke="#7E8B96" stroke-width=".4"/>',
       tag: 'Урон войск +25%', desc: 'Берсерки севера: вся армия бьёт сильнее.', bonus: { dmgMul: 1.25 } },
     { id: 'aztec', name: 'Ацтеки', color: '#2EA06B', flag: ['#1C7A4E', '#E8C84B', '#1C7A4E'],
+      emblem: '<g fill="#E8C84B"><path d="M12 2l1.5 3.2h-3zM12 22l1.5-3.2h-3zM2 12l3.2 1.5v-3zM22 12l-3.2 1.5v-3zM4.9 4.9l3.3 1-2.3 2.3zM19.1 4.9l-1 3.3-2.3-2.3zM4.9 19.1l1-3.3 2.3 2.3zM19.1 19.1l-3.3-1 2.3-2.3z"/></g><circle cx="12" cy="12" r="4.3" fill="#E8C84B" stroke="#7A4A14" stroke-width="1"/><circle cx="12" cy="12" r="1.5" fill="#7A4A14"/>',
       tag: 'Постройки дешевле на 30%', desc: 'Строители храмов: здания дёшевы.', bonus: { buildMul: 0.70 } },
     { id: 'mongols', name: 'Монголы', color: '#8A6A3B', flag: ['#6E5230', '#D9B877', '#6E5230'],
+      emblem: '<path d="M2.5 11.5c3.2-3 6.3-3 9.5.2 3.2-3.2 6.3-3.2 9.5-.2-3.1 1.4-6.1 1.3-9.5-1.3-3.4 2.6-6.4 2.7-9.5 1.3Z" fill="#F0DCA8" stroke="#6E5230" stroke-width=".5"/><path d="M12 11.7v3" stroke="#6E5230" stroke-width="1.2"/>',
       tag: 'Найм на 35% быстрее', desc: 'Орда: войска обучаются молниеносно.', bonus: { trainMul: 0.65 } },
     { id: 'japan', name: 'Япония', color: '#D64763', flag: ['#FFFFFF', '#D64763', '#FFFFFF'],
+      emblem: '<circle cx="12" cy="12" r="5.6" fill="#D64763"/>',
       tag: 'Еда и дерево +30%', desc: 'Трудолюбивый народ: фермы и леса щедрее.', bonus: { foodMul: 1.30, woodMul: 1.30 } },
   ];
 
@@ -60,24 +67,25 @@
   /* ---------- ПОСТРОЙКИ (с эпохой era) ----------
      energyUse — потребление ⚡ Энергии (с эпохи ENERGY.era); energyGen — выработка ⚡ (электростанции).
      Ядро (Ратуша) энергии не требует и работает всегда — анти-тупик. */
+  // cat — вкладка в меню «Строить»: eco (Экономика) · war (Военные) · sci (Наука) · energy (Энергия) · special (Особое).
   const BUILDINGS = [
-    { id: 'townhall', name: 'Ратуша',          icon: 'townhall', era: 0, hp: 600, pop: 10, gold: 6, food: 6, wood: 2, cost: { gold: 0, food: 0, wood: 0 }, desc: 'Сердце державы. Падёт — конец. Работает всегда.' },
-    { id: 'house',    name: 'Дом',             icon: 'house',    era: 0, hp: 160, pop: 5,  cost: { gold: 25, food: 10, wood: 15 }, desc: '+5 к пределу населения.' },
-    { id: 'farm',     name: 'Ферма',           icon: 'farm',     era: 0, hp: 140, food: 8, energyUse: 1, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Еда при сборе дани.' },
-    { id: 'mine',     name: 'Шахта',           icon: 'mine',     era: 0, hp: 180, gold: 10, energyUse: 1, req: 'gold', cost: { gold: 45, food: 0, wood: 18 }, desc: 'Золото. Только на золотой жиле.' },
-    { id: 'barracks', name: 'Казарма',         icon: 'barracks', era: 0, hp: 320, pop: 3, energyUse: 1, produces: ['militia', 'archer', 'musket', 'rifle'], cost: { gold: 55, food: 15, wood: 30 }, desc: 'Пехота и стрелки всех эпох.' },
-    { id: 'academy',  name: 'Академия',        icon: 'academy',  era: 0, hp: 260, energyUse: 1, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
-    { id: 'military', name: 'Военный лагерь',  icon: 'military', era: 1, hp: 380, pop: 3, energyUse: 2, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
-    { id: 'tower',    name: 'Башня',           icon: 'tower',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, energyUse: 2, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
-    { id: 'solar',    name: 'Солнечная панель',icon: 'solar',    era: 2, hp: 110, energyGen: 8, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Дешёвая ⚡энергия. Строй, если «обесточено».' },
-    { id: 'coal',     name: 'Угольная станция',icon: 'coal',     era: 2, hp: 300, energyGen: 20, cost: { gold: 90, food: 0, wood: 40 }, desc: 'Много ⚡энергии из ресурсов. Коптит.' },
-    { id: 'nuclear',  name: 'Атомная станция', icon: 'nuclear',  era: 4, hp: 360, energyGen: 60, cost: { gold: 220, food: 0, wood: 80, uran: 20 }, desc: 'Огромная ⚡энергия. Нужен уран.' },
-    { id: 'pvo',      name: 'ПВО «Закрыть небо»', icon: 'pvo',   era: 3, hp: 280, energyUse: 3, aa: true, range: 6.5, aaChance: 0.9, cost: { gold: 120, food: 20, wood: 60, brick: 6 }, desc: 'Сбивает вражеские ракеты в радиусе. Улучшение = надёжнее перехват.' },
-    { id: 'airport',  name: 'Аэропорт',        icon: 'airport',  era: 3, hp: 300, energyUse: 3, airport: true, cost: { gold: 140, food: 30, wood: 70, brick: 8 }, desc: 'Доход от туризма (растёт с державой) + мгновенная переброска войск + авиалинии с союзниками.' },
-    { id: 'factory',  name: 'Завод',           icon: 'factory',  era: 2, hp: 420, gold: 12, food: 4, energyUse: 5, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
-    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  era: 2, hp: 240, wood: 4, energyUse: 2, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
-    { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', era: 4, hp: 220, uran: 6, energyUse: 3, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
-    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     era: 4, hp: 420, energyUse: 4, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
+    { id: 'townhall', name: 'Ратуша',          icon: 'townhall', cat: 'special', era: 0, hp: 600, pop: 10, gold: 6, food: 6, wood: 2, cost: { gold: 0, food: 0, wood: 0 }, desc: 'Сердце державы. Падёт — конец. Работает всегда.' },
+    { id: 'house',    name: 'Дом',             icon: 'house',    cat: 'eco',    era: 0, hp: 160, pop: 5,  cost: { gold: 25, food: 10, wood: 15 }, desc: '+5 к пределу населения.' },
+    { id: 'farm',     name: 'Ферма',           icon: 'farm',     cat: 'eco',    era: 0, hp: 140, food: 8, energyUse: 1, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Еда при сборе дани.' },
+    { id: 'mine',     name: 'Шахта',           icon: 'mine',     cat: 'eco',    era: 0, hp: 180, gold: 10, energyUse: 1, req: 'gold', cost: { gold: 45, food: 0, wood: 18 }, desc: 'Золото. Только на золотой жиле.' },
+    { id: 'barracks', name: 'Казарма',         icon: 'barracks', cat: 'war',    era: 0, hp: 320, pop: 3, energyUse: 1, produces: ['militia', 'archer', 'musket', 'rifle'], cost: { gold: 55, food: 15, wood: 30 }, desc: 'Пехота и стрелки всех эпох.' },
+    { id: 'academy',  name: 'Академия',        icon: 'academy',  cat: 'sci',    era: 0, hp: 260, energyUse: 1, research: true, cost: { gold: 70, food: 30, wood: 25 }, desc: 'Исследования: переход в новую эпоху.' },
+    { id: 'military', name: 'Военный лагерь',  icon: 'military', cat: 'war',    era: 1, hp: 380, pop: 3, energyUse: 2, produces: ['cavalry', 'ram'], cost: { gold: 90, food: 25, wood: 45 }, desc: 'Конница и тараны.' },
+    { id: 'tower',    name: 'Башня',           icon: 'tower',    cat: 'war',    era: 0, hp: 300, dmg: 12, range: 4.5, atkCd: 1.1, energyUse: 2, cost: { gold: 50, food: 10, wood: 25 }, desc: 'Сама бьёт врагов рядом.' },
+    { id: 'solar',    name: 'Солнечная панель',icon: 'solar',    cat: 'energy', era: 2, hp: 110, energyGen: 8, cost: { gold: 30, food: 0, wood: 15 }, desc: 'Дешёвая ⚡энергия. Строй, если «обесточено».' },
+    { id: 'coal',     name: 'Угольная станция',icon: 'coal',     cat: 'energy', era: 2, hp: 300, energyGen: 20, cost: { gold: 90, food: 0, wood: 40 }, desc: 'Много ⚡энергии из ресурсов. Коптит.' },
+    { id: 'nuclear',  name: 'Атомная станция', icon: 'nuclear',  cat: 'energy', era: 4, hp: 360, energyGen: 60, cost: { gold: 220, food: 0, wood: 80, uran: 20 }, desc: 'Огромная ⚡энергия. Нужен уран.' },
+    { id: 'pvo',      name: 'ПВО «Закрыть небо»', icon: 'pvo',   cat: 'war',    era: 3, hp: 280, energyUse: 3, aa: true, range: 6.5, aaChance: 0.9, cost: { gold: 120, food: 20, wood: 60, brick: 6 }, desc: 'Сбивает вражеские ракеты в радиусе. Улучшение = надёжнее перехват.' },
+    { id: 'airport',  name: 'Аэропорт',        icon: 'airport',  cat: 'special',era: 3, hp: 300, energyUse: 3, airport: true, cost: { gold: 140, food: 30, wood: 70, brick: 8 }, desc: 'Доход от туризма (растёт с державой) + мгновенная переброска войск + авиалинии с союзниками.' },
+    { id: 'factory',  name: 'Завод',           icon: 'factory',  cat: 'eco',    era: 2, hp: 420, gold: 12, food: 4, energyUse: 5, makes: { brick: 0.55 }, produces: ['cannon', 'tank', 'mech'], cost: { gold: 110, food: 30, wood: 55 }, desc: 'Пушки, танки, шагоходы + экономика. Делает Кирпич.' },
+    { id: 'sawmill',  name: 'Лесопилка',       icon: 'sawmill',  cat: 'eco',    era: 2, hp: 240, wood: 4, energyUse: 2, makes: { lumber: 0.5 }, cost: { gold: 70, food: 10, wood: 45, brick: 6 }, desc: 'Пилит Доски. Чем ближе лес — тем быстрее. Нужен Кирпич.' },
+    { id: 'uranmine', name: 'Урановая шахта',  icon: 'uranmine', cat: 'eco',    era: 4, hp: 220, uran: 6, energyUse: 3, req: 'uran', cost: { gold: 90, food: 0, wood: 40 }, desc: 'Добыча урана. Только на урановой жиле.' },
+    { id: 'silo',     name: 'Ракетная шахта',  icon: 'silo',     cat: 'special',era: 4, hp: 420, energyUse: 4, missiles: true, cost: { gold: 160, food: 40, wood: 80, brick: 12, lumber: 18 }, desc: 'Разработка и пуск ракет, вплоть до ядерной. Нужны материалы.' },
   ];
 
   /* ---------- ЭНЕРГИЯ ⚡ (система #1) ----------

@@ -73419,7 +73419,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
       hp: udef.hp * um, maxHp: udef.hp * um, dmg: udef.dmg * um,
       speed: udef.speed, atkSpeed: udef.atkSpeed, range: udef.range,
       aoe: udef.aoe || 0, lifesteal: udef.lifesteal || 0,
-      color: udef.color, shape: udef.shape, sprite: udef.sprite || null, sz: udef.sz * (g.B.unitScale || 1),
+      color: udef.color, shape: udef.shape, sprite: udef.sprite || null, lvl: udef._lvl || 0, sz: udef.sz * (g.B.unitScale || 1),
       phase: 'approach', atkCd: 0,
       summonT: udef.special === 'summon' ? (udef.summonEvery || 6) : 0,
       summonUnit: udef.summonUnit || null,
@@ -73504,7 +73504,7 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
         b.prodTimer -= dt;
         if (b.prodTimer <= 0) {
           b.prodTimer += lv.prod * (g.B.spawnMult || 1);
-          const ud = Object.assign({}, def.unit); ud._um = lv.um;
+          const ud = Object.assign({}, def.unit); ud._um = lv.um; ud._lvl = b.level;
           const dx = b.slot.x + (b.slot.x < ROAD_X ? 2 : -2);
           spawnUnit(g, b.side, ud, dx, b.slot.y, true);
           pushEffect(g, { kind: 'ring', x: b.slot.x, y: b.slot.y, r: 5, life: 0.3, col: def.color });
@@ -74284,8 +74284,9 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     const roof = col, isTower = b.def.shape === 'tower';
     const produces = b.def.kind === 'unit' || b.def.kind === 'lumber' || b.def.id === 'forge' || b.def.id === 'factory';
     const now2 = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const lvK = 1 + b.level * 0.11;   // здание растёт с уровнем
     ctx.save();
-    ctx.translate(X(s.x), Y(s.y)); ctx.scale(k, k);
+    ctx.translate(X(s.x), Y(s.y)); ctx.scale(k * lvK, k * lvK);
     // мягкая тень
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, SC(h / 2 + 0.6), SC(w / 2 + 0.8), SC(2.1), 0, 0, 7); ctx.fill();
 
@@ -74325,6 +74326,19 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
       else { ctx.fillStyle = '#FFD60A'; ctx.beginPath(); ctx.arc(0, -SC(h / 2) + SC(0.1), SC(0.9), 0, 7); ctx.fill(); ctx.fillStyle = shade(roof, -18); ctx.beginPath(); ctx.arc(0, -SC(h / 2) + SC(0.1), SC(0.4), 0, 7); ctx.fill(); }
       if (produces) chimneySmoke(ctx, SC, now2, SC(w / 2 - 1.85), -SC(h / 2) - SC(0.4));
     }
+    // тир: флажки по числу уровней + золотая кайма на максимуме
+    if (b.level >= 1) {
+      const topY = -SC(h / 2) - SC(isTower ? 3.4 : 2.4);
+      for (let i = 0; i < b.level; i++) {
+        const fx = (i - (b.level - 1) / 2) * SC(2.4);
+        ctx.strokeStyle = '#8a7d66'; ctx.lineWidth = Math.max(1, SC(0.4)); ctx.beginPath(); ctx.moveTo(fx, topY + SC(2.4)); ctx.lineTo(fx, topY); ctx.stroke();
+        ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(fx, topY); ctx.lineTo(fx + SC(2), topY + SC(0.7)); ctx.lineTo(fx, topY + SC(1.4)); ctx.closePath(); ctx.fill();
+      }
+    }
+    if (b.level >= 2 && !isTower) {
+      ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = Math.max(1, SC(0.6));
+      roundRect(ctx, -SC(w / 2), -SC(h / 2) + SC(2.4), SC(w), SC(h) - SC(2.4), SC(1.2)); ctx.stroke();
+    }
     // уровень (пипсы)
     ctx.fillStyle = '#FFD60A';
     for (let i = 0; i <= b.level; i++) { ctx.beginPath(); ctx.arc(-SC(w / 2) + SC(1) + i * SC(1.8), SC(h / 2) - SC(0.9), SC(0.7), 0, 7); ctx.fill(); }
@@ -74349,6 +74363,8 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
 
   /* ---------- персонажи (мультяшки на канвасе, по u.sprite) ---------- */
   function drawChar(ctx, X, Y, SC, u, ax, ay, r, col, dir, teamCol) {
+    const lvl = u.lvl || 0;
+    r *= (lvl === 0 ? 0.9 : lvl === 2 ? 1.14 : 1);   // размер растёт с уровнем здания
     const cx = X(ax), cy = Y(ay), s = SC(r), C = col, fwd = dir;
     const sp = u.sprite || '';
     const disc = (dx, dy, rr, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx + dx * s, cy + dy * s, rr * s, 0, 7); ctx.fill(); };
@@ -74358,13 +74374,35 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
     const tri = (p, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(cx + p[0] * s, cy + p[1] * s); for (let i = 2; i < p.length; i += 2) ctx.lineTo(cx + p[i] * s, cy + p[i + 1] * s); ctx.closePath(); ctx.fill(); };
 
     if (sp === 'chicken') {
-      oval(0, 0.18, 0.74, 0.66, C);
-      disc(0, -0.5, 0.46, C);
-      disc(-0.05, -0.92, 0.12, '#E5423B'); disc(0.12, -0.88, 0.11, '#E5423B'); tri([-0.12, -0.78, 0.18, -0.78, 0.03, -1.0], '#E5423B');
-      tri([-0.12, -0.5, 0.12, -0.5, 0, -0.5 + fwd * 0.42], '#F2A33A');
-      disc(0.04, -0.56, 0.1, '#222');
-      box(0, 0.32, 0.6, 0.44, '#C0392B', 0.1); box(0, 0.32, 0.6, 0.14, '#8f2a20', 0.05); line(0.22, 0.14, 0.34, -0.02, '#F7D154', 0.09);
-      line(-0.18, 0.78, -0.18, 1.04, '#F2A33A', 0.13); line(0.18, 0.78, 0.18, 1.04, '#F2A33A', 0.13);
+      if (lvl === 0) {
+        // Ур.1 — цыплёнок с гранатой
+        oval(0, 0.22, 0.64, 0.58, '#F7D14E');
+        disc(0, -0.4, 0.42, '#F7D14E');
+        tri([-0.1, -0.42, 0.1, -0.42, 0, -0.42 + fwd * 0.36], '#F2A33A');
+        disc(0.04, -0.46, 0.09, '#222');
+        tri([-0.07, -0.74, 0.07, -0.74, 0, -0.9], '#E5423B');
+        disc(0.3, 0.34, 0.22, '#3C7A3A'); box(0.3, 0.16, 0.16, 0.12, '#2a2a2a', 0.04); disc(0.38, 0.08, 0.06, '#FFD23F');
+        line(-0.16, 0.74, -0.16, 0.98, '#F2A33A', 0.12); line(0.16, 0.74, 0.16, 0.98, '#F2A33A', 0.12);
+      } else if (lvl === 1) {
+        // Ур.2 — курица с TNT
+        oval(0, 0.18, 0.74, 0.66, '#F2F2F2');
+        disc(0, -0.5, 0.46, '#F2F2F2');
+        disc(-0.05, -0.92, 0.12, '#E5423B'); disc(0.12, -0.88, 0.11, '#E5423B'); tri([-0.12, -0.78, 0.18, -0.78, 0.03, -1.0], '#E5423B');
+        tri([-0.12, -0.5, 0.12, -0.5, 0, -0.5 + fwd * 0.42], '#F2A33A');
+        disc(0.04, -0.56, 0.1, '#222');
+        box(0, 0.32, 0.6, 0.44, '#C0392B', 0.1); box(0, 0.32, 0.6, 0.14, '#8f2a20', 0.05); line(0.22, 0.14, 0.34, -0.02, '#F7D154', 0.09);
+        line(-0.18, 0.78, -0.18, 1.04, '#F2A33A', 0.13); line(0.18, 0.78, 0.18, 1.04, '#F2A33A', 0.13);
+      } else {
+        // Ур.3 — робо-курица с ракетой
+        oval(0, 0.18, 0.76, 0.66, '#C7D0DA'); oval(0, 0.2, 0.46, 0.4, '#9AA7B4');
+        disc(0, -0.5, 0.46, '#C7D0DA');
+        box(-0.2, -0.54, 0.5, 0.22, '#1b2026', 0.06); disc(0.06, -0.52, 0.12, '#FF5A4A');
+        tri([-0.1, -0.84, 0.14, -0.84, 0.02, -1.02], '#E5423B');
+        tri([-0.12, -0.5, 0.12, -0.5, 0, -0.5 + fwd * 0.42], '#FFC24A');
+        box(-0.32, 0.26, 0.24, 0.62, '#E5E7EB', 0.1); tri([-0.32, -0.08, -0.18, 0.12, -0.46, 0.12], '#E04B3C'); tri([-0.32, 0.56, -0.48, 0.72, -0.16, 0.72], '#FFB020');
+        line(0.3, -0.82, 0.3, -1.02, '#9AA7B4', 0.1); disc(0.3, -1.05, 0.07, '#FF5A4A');
+        line(-0.18, 0.78, -0.18, 1.0, '#9AA7B4', 0.13); line(0.18, 0.78, 0.18, 1.0, '#9AA7B4', 0.13);
+      }
     } else if (sp === 'horse') {
       oval(0, 0.22, 0.82, 0.58, C);
       line(-0.3, 0.74, -0.3, 1.02, shade(C, -26), 0.14); line(0.3, 0.74, 0.3, 1.02, shade(C, -26), 0.14);
@@ -74422,6 +74460,18 @@ ${all ? '' : `<button class="btn btn-tint" data-adm-watch${noW ? ' disabled' : '
       // запасной вид (будущие расы без sprite): форма с бликом
       ctx.fillStyle = C; drawShape(ctx, X, Y, SC, u.shape, ax, ay, r, null);
       ctx.save(); ctx.globalAlpha *= 0.5; disc(-0.28, -0.32, 0.34, shade(u.color, 55)); ctx.restore();
+    }
+    // маркер тира (у курицы — отдельные формы, ей не нужен)
+    if (sp !== 'chicken') {
+      if (lvl >= 2) {
+        const sy = -1.12, R = 0.3;
+        ctx.fillStyle = '#FFD23F'; ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? R * 0.45 : R) * s; const px = cx + Math.cos(a) * rr, py = cy + sy * s + Math.sin(a) * rr; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+        ctx.closePath(); ctx.fill();
+      } else if (lvl === 1) {
+        ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = Math.max(1, 0.13 * s); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx - 0.22 * s, cy + 0.44 * s); ctx.lineTo(cx, cy + 0.3 * s); ctx.lineTo(cx + 0.22 * s, cy + 0.44 * s); ctx.stroke();
+      }
     }
   }
 

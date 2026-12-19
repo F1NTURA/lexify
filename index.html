@@ -859,10 +859,13 @@ textarea.field { height: auto; padding: 12px 14px; resize: vertical; min-height:
 </head>
 <body>
 <div id="boot-splash" aria-hidden="true"><style>
-#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#0A84FF;transition:opacity .5s ease}
-#boot-splash.gone{opacity:0;pointer-events:none}
-#boot-splash .bs-mascot{width:132px;height:132px;transform-origin:center;animation:bs-pop .62s cubic-bezier(.2,1.35,.4,1) both,bs-float 2.6s ease-in-out .62s infinite}
-#boot-splash .bs-eyes{transform-box:fill-box;transform-origin:center;animation:bs-blink 3.4s ease-in-out .9s infinite}
+#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#0A84FF;transition:transform .62s cubic-bezier(.62,0,.3,1),opacity .5s ease .12s;will-change:transform}
+#boot-splash.gone{transform:translateY(-100%);opacity:0;pointer-events:none}
+#boot-splash .bs-mascot{width:132px;height:132px;transform-origin:center;animation:bs-pop .62s cubic-bezier(.2,1.35,.4,1) both,bs-float 2.6s ease-in-out .62s infinite;transition:transform .55s cubic-bezier(.45,-0.35,.3,1),opacity .4s ease}
+#boot-splash.gone .bs-mascot{animation:none;transform:translateY(-190px) scale(1.12);opacity:0}
+#boot-splash.gone .bs-word,#boot-splash.gone .bs-dots{opacity:0;transition:opacity .25s ease}
+#boot-splash .bs-eye-l{transform-box:fill-box;transform-origin:center;animation:bs-blink 5s ease-in-out 1.6s infinite}
+#boot-splash .bs-eye-r{transform-box:fill-box;transform-origin:center;animation:bs-wink 2.9s ease-in-out 1.1s infinite}
 #boot-splash .bs-word{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:34px;letter-spacing:.5px;color:#fff;opacity:0;animation:bs-rise .5s ease .4s forwards;text-shadow:0 2px 10px rgba(0,0,0,.18)}
 #boot-splash .bs-dots{display:flex;gap:7px;opacity:0;animation:bs-rise .5s ease .6s forwards}
 #boot-splash .bs-dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.85);animation:bs-blink2 1.1s ease-in-out infinite}
@@ -872,6 +875,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: vertical; min-height:
 @keyframes bs-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @keyframes bs-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes bs-blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}
+@keyframes bs-wink{0%,84%,100%{transform:scaleY(1)}90%{transform:scaleY(.08)}}
 @keyframes bs-blink2{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#boot-splash *{animation-duration:.01s!important;animation-iteration-count:1!important}}
 </style>
@@ -880,8 +884,8 @@ textarea.field { height: auto; padding: 12px 14px; resize: vertical; min-height:
 <circle cx="100" cy="112" r="64" fill="#8CD3C0"/>
 <ellipse cx="100" cy="130" rx="52" ry="40" fill="#9EDECC"/>
 <ellipse cx="64" cy="126" rx="12" ry="8" fill="#F4A6C2"/><ellipse cx="136" cy="126" rx="12" ry="8" fill="#F4A6C2"/>
-<g class="bs-eyes" fill="#1b2430"><ellipse cx="81" cy="106" rx="9" ry="12"/><ellipse cx="119" cy="106" rx="9" ry="12"/></g>
-<circle cx="78" cy="101" r="3.2" fill="#fff"/><circle cx="116" cy="101" r="3.2" fill="#fff"/>
+<g class="bs-eye-l" fill="#1b2430"><ellipse cx="81" cy="106" rx="9" ry="12"/><circle cx="78" cy="101" r="3.2" fill="#fff"/></g>
+<g class="bs-eye-r" fill="#1b2430"><ellipse cx="119" cy="106" rx="9" ry="12"/><circle cx="116" cy="101" r="3.2" fill="#fff"/></g>
 <path d="M86 126 q14 15 28 0" fill="none" stroke="#1b2430" stroke-width="5" stroke-linecap="round"/>
 </svg>
 <div class="bs-word">Lexify</div>
@@ -79283,11 +79287,16 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   let unsubRoom = null, unsubAns = null;
   let room = null;                 // последний снимок комнаты
   let deck = [];                   // общая колода на этот раунд (построена из room.cards + seed)
-  let myIdx = 0;                   // мой локальный индекс карты (оптимистично)
+  let myIdx = 0;                   // мой локальный индекс карты (режим «одновременно»)
   let answers = {};                // { 'uid_idx': {a:1|0, uid} }
   const localAns = {};             // мои оптимистичные ответы (idx -> 1|0), чтобы не моргало
-  let mode = 'cards';              // режим: cards | type | choice
   let starting = false;
+
+  const MODE_KEYS = ['cards', 'type', 'choice'];
+  const FLOWS = {
+    sync: { name: 'Одновременно', sub: 'оба отвечают сразу', ic: 'target' },
+    turns: { name: 'По очереди', sub: 'ход переходит игрокам', ic: 'swap' },
+  };
 
   const MODES = {
     cards: { name: 'Карточки', sub: 'свайп знаю / не знаю', ic: 'cards' },
@@ -79390,7 +79399,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
         const players = {};
         players[uid] = { name: myName(), ready: false, left: false };
         await ref.set({
-          host: uid, ts: Date.now(), phase: 'lobby', mode: 'cards', seed: (Math.random() * 1e9) | 0,
+          host: uid, ts: Date.now(), phase: 'lobby', mode: 'cards', flow: 'sync', turnIdx: 0, seed: (Math.random() * 1e9) | 0,
           players, cards: { [uid]: mine }, count: 0,
         });
         roomCode = code; roomRef = ref; ansCol = ref.collection('answers');
@@ -79455,13 +79464,20 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     const me = (room.players || {})[uid] || {};
     const bothReady = players.length === 2 && players.every(p => p.ready);
     const isHost = room.host === uid;
-    const modeCards = Object.keys(MODES).map(m => {
+    const modeCards = MODE_KEYS.map(m => {
       const on = (room.mode || 'cards') === m;
       const lock = !isHost;
       return `<button class="coop-mode${on ? ' on' : ''}${lock ? ' lock' : ''}" data-coop="mode" data-m="${m}">
         <span class="coop-mode-ic">${_icon(MODES[m].ic, 20)}</span>
         <span class="coop-mode-tx"><b>${_esc(MODES[m].name)}</b><small>${_esc(MODES[m].sub)}</small></span>
         ${on ? `<span class="coop-mode-ok">${_icon('check', 18)}</span>` : ''}
+      </button>`;
+    }).join('');
+    const flowCards = Object.keys(FLOWS).map(f => {
+      const on = (room.flow || 'sync') === f;
+      const lock = !isHost;
+      return `<button class="coop-flow${on ? ' on' : ''}${lock ? ' lock' : ''}" data-coop="flow" data-f="${f}">
+        ${_icon(FLOWS[f].ic, 18)}<span><b>${_esc(FLOWS[f].name)}</b><small>${_esc(FLOWS[f].sub)}</small></span>
       </button>`;
     }).join('');
     const slot = p => p
@@ -79482,7 +79498,9 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
       <div class="coop-code-hint">Передай код напарнику — он вводит его в «Дуэт».</div>
     </div>
     <div class="coop-players">${slot(p1)}${slot(p2)}</div>
-    <div class="coop-sec-h">Режим${isHost ? '' : ' (выбирает создатель)'}</div>
+    <div class="coop-sec-h">Как играем${isHost ? '' : ' (выбирает создатель)'}</div>
+    <div class="coop-flows">${flowCards}</div>
+    <div class="coop-sec-h">Режим ответа${isHost ? '' : ' (выбирает создатель)'}</div>
     <div class="coop-modes">${modeCards}</div>
     <div class="coop-sec-h">Общая колода</div>
     <div class="coop-deck-info">${_icon('cards', 18)} ${totalWords} ${plur(totalWords)} от вас двоих${players.length < 2 ? ' · ждём второго игрока' : ''}</div>
@@ -79505,6 +79523,41 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
     if (room) room.mode = m;              // оптимистично
     renderLobby();
     roomRef.update({ mode: m }).catch(() => { /* */ });
+  }
+  function setFlow(f) {
+    if (!FLOWS[f] || !roomRef) return;
+    if (room.host !== uid) { _toast('Выбирает создатель комнаты'); return; }
+    _snd('tap');
+    if (room) room.flow = f;              // оптимистично
+    renderLobby();
+    roomRef.update({ flow: f }).catch(() => { /* */ });
+  }
+
+  /* ---------- «по очереди»: общий индекс + чей ход ---------- */
+  const isTurns = () => (room && room.flow) === 'turns';
+  function playerOrder() {
+    const ps = activePlayers().map(p => p.uid);
+    const h = room && room.host;
+    const hostU = ps.indexOf(h) >= 0 ? h : ps[0];
+    const other = ps.find(u => u !== hostU);
+    return [hostU, other].filter(Boolean);
+  }
+  const curIdx = () => (isTurns() ? ((room && room.turnIdx) || 0) : myIdx);
+  function answeredBy(u, idx) { return u === uid ? (myAnswerFor(idx) !== undefined) : !!answers[u + '_' + idx]; }
+  function firstTurnFor(idx) { const o = playerOrder(); if (o.length < 2) return o[0]; return (idx % 2 === 0) ? o[0] : o[1]; }
+  function turnHolder(idx) {
+    const o = playerOrder(); if (o.length < 2) return uid;
+    const first = firstTurnFor(idx), second = o.find(u => u !== first);
+    if (!answeredBy(first, idx)) return first;
+    if (!answeredBy(second, idx)) return second;
+    return null; // оба ответили — пора к следующей карте
+  }
+  const isMyTurn = () => (!isTurns() ? true : turnHolder(curIdx()) === uid);
+  function turnName(u) {
+    if (!u) return '';
+    if (u === uid) return 'твой ход';
+    const p = room && room.players && room.players[u] ? room.players[u].name : null;
+    return 'ход напарника' + (p ? ' (' + p + ')' : '');
   }
 
   function toggleReady() {
@@ -79556,8 +79609,12 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
         if (ch.type === 'removed') { delete answers[ch.doc.id]; return; }
         answers[ch.doc.id] = ch.doc.data() || {};
       });
-      // перерисуем только счётчики/отметки партнёра, не теряя текущую карту
-      refreshPeerMarks();
+      if (isTurns() && room && room.phase === 'play') {
+        // ход мог перейти/карта смениться — перерисуем игру
+        if (curIdx() >= deck.length) renderOwnDone(); else renderPlay();
+      } else {
+        refreshPeerMarks();
+      }
     }, () => { /* */ });
   }
 
@@ -79569,31 +79626,41 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   function renderPlay() {
     if (!deck.length) deck = buildDeckOrder();
     const el = ensureHost();
-    if (myIdx >= deck.length) return renderOwnDone();
+    const idx = curIdx();
+    if (idx >= deck.length) return renderOwnDone();
+    const turns = isTurns();
+    const holder = turns ? turnHolder(idx) : uid;
+    const mine = !turns || holder === uid;
+    const banner = turns
+      ? `<div class="coop-turn ${mine ? 'me' : 'wait'}">${_icon(mine ? 'target' : 'cloud', 16)} ${_esc(holder ? turnName(holder) : 'переход к следующей карте…')}</div>`
+      : '';
     el.innerHTML = `
 <div class="coop-scr">
   ${topBar('Дуэт', true)}
   <div class="coop-play">
-    <div class="coop-prog"><div class="coop-prog-bar" style="width:${Math.round(myIdx / deck.length * 100)}%"></div></div>
-    <div class="coop-prog-txt"><span>${myIdx + 1} / ${deck.length}</span><span class="coop-peer-prog" id="coop-peer"></span></div>
-    <div class="coop-card-wrap" id="coop-cardwrap"></div>
+    <div class="coop-prog"><div class="coop-prog-bar" style="width:${Math.round(idx / deck.length * 100)}%"></div></div>
+    <div class="coop-prog-txt"><span>${idx + 1} / ${deck.length}</span><span class="coop-peer-prog" id="coop-peer"></span></div>
+    ${banner}
+    <div class="coop-card-wrap${mine ? '' : ' coop-locked'}" id="coop-cardwrap"></div>
   </div>
 </div>`;
     bindBasic(el);
-    renderCard();
+    renderCard(mine);
     refreshPeerMarks();
   }
 
-  function card() { return deck[myIdx]; }
+  function card() { return deck[curIdx()]; }
 
-  function renderCard() {
+  function renderCard(mine) {
     const wrap = document.getElementById('coop-cardwrap'); if (!wrap) return;
     const c = card(); if (!c) return;
+    if (mine === undefined) mine = isMyTurn();
     const ownerName = ownerLabel(c.owner);
-    const already = myAnswerFor(myIdx);
-    if (mode === 'type' || (room && room.mode === 'type')) return renderType(wrap, c, ownerName);
-    if (mode === 'choice' || (room && room.mode === 'choice')) return renderChoice(wrap, c, ownerName);
-    return renderFlash(wrap, c, ownerName, already);
+    const already = myAnswerFor(curIdx());
+    const rm = (room && room.mode) || 'cards';
+    if (rm === 'type') return renderType(wrap, c, ownerName, mine);
+    if (rm === 'choice') return renderChoice(wrap, c, ownerName, mine);
+    return renderFlash(wrap, c, ownerName, already, mine);
   }
 
   function ownerLabel(owner) {
@@ -79603,39 +79670,40 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   }
 
   /* ---------- режим 1: карточки (свайп/тап) ---------- */
-  function renderFlash(wrap, c, ownerName, already) {
+  function renderFlash(wrap, c, ownerName, already, mine) {
+    const dis = mine ? '' : ' disabled';
     wrap.innerHTML = `
 <div class="coop-flash">
-  <div class="coop-owner ${card().owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
+  <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
   <button class="coop-card" id="coop-flip" data-coop="flip">
     <div class="coop-card-face front"><div class="coop-word">${_esc(c.w)}</div><div class="coop-tap">нажми, чтобы увидеть перевод</div></div>
     <div class="coop-card-face back"><div class="coop-word">${_esc(c.t)}</div></div>
   </button>
   <div class="coop-peermark" id="coop-peermark"></div>
   <div class="coop-ans-row">
-    <button class="coop-ans no" data-coop="ans" data-a="0">${_icon('x', 24)}<span>Не знаю</span></button>
-    <button class="coop-ans yes" data-coop="ans" data-a="1">${_icon('check', 24)}<span>Знаю</span></button>
+    <button class="coop-ans no" data-coop="ans" data-a="0"${dis}>${_icon('x', 24)}<span>Не знаю</span></button>
+    <button class="coop-ans yes" data-coop="ans" data-a="1"${dis}>${_icon('check', 24)}<span>Знаю</span></button>
   </div>
 </div>`;
     const cardEl = wrap.querySelector('#coop-flip');
     if (cardEl && already !== undefined) cardEl.classList.add('flipped');
-    bindSwipe(wrap.querySelector('.coop-flash'));
+    if (mine) bindSwipe(wrap.querySelector('.coop-flash'));
     refreshPeerMarks();
   }
 
   /* ---------- режим 2: ввод слова ---------- */
-  function renderType(wrap, c, ownerName) {
+  function renderType(wrap, c, ownerName, mine) {
     wrap.innerHTML = `
 <div class="coop-type">
   <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
   <div class="coop-prompt">${_esc(c.w)}</div>
-  <div class="coop-sub">напиши перевод</div>
-  <input class="coop-field" id="coop-type-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="перевод…">
+  <div class="coop-sub">${mine ? 'напиши перевод' : 'ждём ход напарника'}</div>
+  <input class="coop-field" id="coop-type-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="перевод…"${mine ? '' : ' disabled'}>
   <div class="coop-peermark" id="coop-peermark"></div>
-  <button class="coop-btn primary big" data-coop="type-check">Проверить</button>
+  <button class="coop-btn primary big" data-coop="type-check"${mine ? '' : ' disabled'}>Проверить</button>
 </div>`;
     const inp = wrap.querySelector('#coop-type-in');
-    if (inp) { setTimeout(() => { try { inp.focus(); } catch (e) { /* */ } }, 40); inp.addEventListener('keydown', e => { if (e.key === 'Enter') checkType(); }); }
+    if (inp && mine) { setTimeout(() => { try { inp.focus(); } catch (e) { /* */ } }, 40); inp.addEventListener('keydown', e => { if (e.key === 'Enter') checkType(); }); }
     refreshPeerMarks();
   }
 
@@ -79648,14 +79716,14 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   }
 
   /* ---------- режим 3: выбор из 4 ---------- */
-  function renderChoice(wrap, c, ownerName) {
+  function renderChoice(wrap, c, ownerName, mine) {
     const opts = choiceOptions(c);
     wrap.innerHTML = `
 <div class="coop-choice">
   <div class="coop-owner ${c.owner === uid ? 'mine' : 'peer'}">${_esc(ownerName)} · ${_esc(c.ln || '')}</div>
   <div class="coop-prompt">${_esc(c.w)}</div>
-  <div class="coop-sub">выбери перевод</div>
-  <div class="coop-opts">${opts.map((o, i) => `<button class="coop-opt" data-coop="choice" data-i="${i}" data-ok="${o === c.t ? 1 : 0}">${_esc(o)}</button>`).join('')}</div>
+  <div class="coop-sub">${mine ? 'выбери перевод' : 'ждём ход напарника'}</div>
+  <div class="coop-opts">${opts.map((o, i) => `<button class="coop-opt" data-coop="choice" data-i="${i}" data-ok="${o === c.t ? 1 : 0}"${mine ? '' : ' disabled'}>${_esc(o)}</button>`).join('')}</div>
   <div class="coop-peermark" id="coop-peermark"></div>
 </div>`;
     refreshPeerMarks();
@@ -79684,20 +79752,39 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
   /* ---------- общий ответ: оптимистично + дельта в облако ---------- */
   function answerCard(a, opts) {
     opts = opts || {};
-    const idx = myIdx;
+    const turns = isTurns();
+    if (turns && !isMyTurn()) { _toast('Сейчас ход напарника'); return; }
+    const idx = curIdx();
+    if (myAnswerFor(idx) !== undefined && turns) return; // уже ответил на этой карте
     localAns[idx] = a;
+    answers[uid + '_' + idx] = { a: a ? 1 : 0, uid: uid }; // локально, чтобы turnHolder видел сразу
     _snd(a ? 'right' : 'wrong'); _vib(a ? 12 : [20, 30, 20]);
     // дельта в облако (минимальная запись, только мой ответ по этой карте)
     try { if (ansCol) ansCol.doc(uid + '_' + idx).set({ a: a ? 1 : 0, uid: uid, at: Date.now() }); } catch (e) { /* */ }
-    const go = () => { myIdx++; if (myIdx >= deck.length) renderOwnDone(); else { renderPlay(); } };
-    if (opts.delay) setTimeout(go, opts.delay); else setTimeout(go, 160);
+    const go = () => {
+      if (turns) {
+        // оба ответили на эту карту? тогда двигаем ОБЩИЙ индекс вперёд
+        const o = playerOrder(), other = o.find(u => u !== uid);
+        const bothDone = !other || answeredBy(other, idx);
+        if (bothDone) {
+          const next = idx + 1;
+          if (room) room.turnIdx = next;                    // оптимистично
+          try { if (roomRef) roomRef.update({ turnIdx: next }).catch(() => { /* */ }); } catch (e) { /* */ }
+        }
+        if (curIdx() >= deck.length) renderOwnDone(); else renderPlay();
+      } else {
+        myIdx++;
+        if (myIdx >= deck.length) renderOwnDone(); else renderPlay();
+      }
+    };
+    if (opts.delay) setTimeout(go, opts.delay); else setTimeout(go, turns ? 240 : 160);
   }
 
   /* отметка ответа партнёра на текущей карте + его прогресс */
   function refreshPeerMarks() {
     const peer = document.getElementById('coop-peermark');
     if (peer) {
-      const pa = peerAnswerFor(myIdx);
+      const pa = peerAnswerFor(curIdx());
       peer.innerHTML = pa === undefined ? '' :
         `<span class="coop-peerchip ${pa ? 'yes' : 'no'}">${_icon(pa ? 'check' : 'x', 14)} напарник: ${pa ? 'знает' : 'не знает'}</span>`;
     }
@@ -79773,6 +79860,7 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
       if (act === 'join') { const inp = el.querySelector('#coop-code'); return joinRoom(inp ? inp.value : ''); }
       if (act === 'copy') return copyCode();
       if (act === 'mode') return setMode(b.dataset.m);
+      if (act === 'flow') return setFlow(b.dataset.f);
       if (act === 'ready') return toggleReady();
       if (act === 'flip') { const c = document.getElementById('coop-flip'); if (c) { c.classList.toggle('flipped'); _snd('flip'); } return; }
       if (act === 'ans') return answerCard(+b.dataset.a, {});
@@ -79868,6 +79956,16 @@ ${resHTML('Выбери сторону — монетка взлетит сра�
 .coop-pl-st{font-size:11px;font-weight:700;margin-top:2px;display:inline-flex;align-items:center;gap:3px}
 .coop-pl.ready .coop-pl-st{color:#34C759}
 .coop-sec-h{font:700 12px var(--display);text-transform:uppercase;letter-spacing:.5px;color:var(--muted,#9aa3b0);margin-top:4px}
+.coop-flows{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.coop-flow{display:flex;align-items:center;gap:8px;padding:11px;border-radius:14px;background:var(--surface-2,#222a35);border:2px solid transparent;color:inherit;text-align:left;cursor:pointer}
+.coop-flow.on{border-color:var(--accent,#2E6BE6)}
+.coop-flow.lock{opacity:.7}
+.coop-flow span b{display:block;font-size:14px}.coop-flow span small{font-size:11px;color:var(--muted,#9aa3b0)}
+.coop-turn{display:flex;align-items:center;justify-content:center;gap:6px;font:800 13px var(--display);padding:7px 10px;border-radius:11px;margin-bottom:10px}
+.coop-turn.me{background:rgba(52,199,89,.16);color:#34C759}
+.coop-turn.wait{background:rgba(176,106,232,.16);color:#C58BFF}
+.coop-locked{opacity:.75}
+.coop-locked .coop-ans,.coop-locked .coop-opt,.coop-locked .coop-field,.coop-locked .coop-btn{filter:grayscale(.5)}
 .coop-modes{display:flex;flex-direction:column;gap:8px}
 .coop-mode{display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:var(--surface-2,#222a35);border:2px solid transparent;color:inherit;text-align:left;cursor:pointer}
 .coop-mode.on{border-color:var(--accent,#2E6BE6)}
@@ -87144,7 +87242,7 @@ boot();
 
 </script>
 <script>
-(function(){var s=document.getElementById('boot-splash');if(!s)return;var done=false;function hide(){if(done)return;done=true;s.classList.add('gone');setTimeout(function(){if(s&&s.parentNode)s.parentNode.removeChild(s);},560);}setTimeout(hide,1500);window.addEventListener('load',function(){setTimeout(hide,350);});})();
+(function(){var s=document.getElementById('boot-splash');if(!s)return;var done=false;function hide(){if(done)return;done=true;s.classList.add('gone');setTimeout(function(){if(s&&s.parentNode)s.parentNode.removeChild(s);},720);}setTimeout(hide,1500);window.addEventListener('load',function(){setTimeout(hide,350);});})();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 </script>
 </body>

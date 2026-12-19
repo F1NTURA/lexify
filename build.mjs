@@ -30,10 +30,13 @@ ${js}
   mkdirSync(new URL('./dist/', root), { recursive: true });
   writeFileSync(new URL('./dist/studiare.html', root), page);
   const splash = `<div id="boot-splash" aria-hidden="true"><style>
-#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#0A84FF;transition:opacity .5s ease}
-#boot-splash.gone{opacity:0;pointer-events:none}
-#boot-splash .bs-mascot{width:132px;height:132px;transform-origin:center;animation:bs-pop .62s cubic-bezier(.2,1.35,.4,1) both,bs-float 2.6s ease-in-out .62s infinite}
-#boot-splash .bs-eyes{transform-box:fill-box;transform-origin:center;animation:bs-blink 3.4s ease-in-out .9s infinite}
+#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#0A84FF;transition:transform .62s cubic-bezier(.62,0,.3,1),opacity .5s ease .12s;will-change:transform}
+#boot-splash.gone{transform:translateY(-100%);opacity:0;pointer-events:none}
+#boot-splash .bs-mascot{width:132px;height:132px;transform-origin:center;animation:bs-pop .62s cubic-bezier(.2,1.35,.4,1) both,bs-float 2.6s ease-in-out .62s infinite;transition:transform .55s cubic-bezier(.45,-0.35,.3,1),opacity .4s ease}
+#boot-splash.gone .bs-mascot{animation:none;transform:translateY(-190px) scale(1.12);opacity:0}
+#boot-splash.gone .bs-word,#boot-splash.gone .bs-dots{opacity:0;transition:opacity .25s ease}
+#boot-splash .bs-eye-l{transform-box:fill-box;transform-origin:center;animation:bs-blink 5s ease-in-out 1.6s infinite}
+#boot-splash .bs-eye-r{transform-box:fill-box;transform-origin:center;animation:bs-wink 2.9s ease-in-out 1.1s infinite}
 #boot-splash .bs-word{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:34px;letter-spacing:.5px;color:#fff;opacity:0;animation:bs-rise .5s ease .4s forwards;text-shadow:0 2px 10px rgba(0,0,0,.18)}
 #boot-splash .bs-dots{display:flex;gap:7px;opacity:0;animation:bs-rise .5s ease .6s forwards}
 #boot-splash .bs-dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.85);animation:bs-blink2 1.1s ease-in-out infinite}
@@ -43,6 +46,7 @@ ${js}
 @keyframes bs-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @keyframes bs-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes bs-blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}
+@keyframes bs-wink{0%,84%,100%{transform:scaleY(1)}90%{transform:scaleY(.08)}}
 @keyframes bs-blink2{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#boot-splash *{animation-duration:.01s!important;animation-iteration-count:1!important}}
 </style>
@@ -51,8 +55,8 @@ ${js}
 <circle cx="100" cy="112" r="64" fill="#8CD3C0"/>
 <ellipse cx="100" cy="130" rx="52" ry="40" fill="#9EDECC"/>
 <ellipse cx="64" cy="126" rx="12" ry="8" fill="#F4A6C2"/><ellipse cx="136" cy="126" rx="12" ry="8" fill="#F4A6C2"/>
-<g class="bs-eyes" fill="#1b2430"><ellipse cx="81" cy="106" rx="9" ry="12"/><ellipse cx="119" cy="106" rx="9" ry="12"/></g>
-<circle cx="78" cy="101" r="3.2" fill="#fff"/><circle cx="116" cy="101" r="3.2" fill="#fff"/>
+<g class="bs-eye-l" fill="#1b2430"><ellipse cx="81" cy="106" rx="9" ry="12"/><circle cx="78" cy="101" r="3.2" fill="#fff"/></g>
+<g class="bs-eye-r" fill="#1b2430"><ellipse cx="119" cy="106" rx="9" ry="12"/><circle cx="116" cy="101" r="3.2" fill="#fff"/></g>
 <path d="M86 126 q14 15 28 0" fill="none" stroke="#1b2430" stroke-width="5" stroke-linecap="round"/>
 </svg>
 <div class="bs-word">Lexify</div>
@@ -88,7 +92,7 @@ ${body}
 ${js}
 </script>
 <script>
-(function(){var s=document.getElementById('boot-splash');if(!s)return;var done=false;function hide(){if(done)return;done=true;s.classList.add('gone');setTimeout(function(){if(s&&s.parentNode)s.parentNode.removeChild(s);},560);}setTimeout(hide,1500);window.addEventListener('load',function(){setTimeout(hide,350);});})();
+(function(){var s=document.getElementById('boot-splash');if(!s)return;var done=false;function hide(){if(done)return;done=true;s.classList.add('gone');setTimeout(function(){if(s&&s.parentNode)s.parentNode.removeChild(s);},720);}setTimeout(hide,1500);window.addEventListener('load',function(){setTimeout(hide,350);});})();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 </script>
 </body>

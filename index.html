@@ -80803,6 +80803,8 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
         if (best) best.gold = true;
       }
     }
+    // #2: после расстановки баз — проверяем связность сушей и при нужде прорубаем перешеек
+    ensureBaseConnectivity(tiles, w, h, bases);
     return { w, h, tiles, _bases: bases };
   }
   function carveRiver(tiles, w, h, at) {
@@ -80850,6 +80852,29 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (best < 0) break; chosen.push(best);
     }
     return chosen;
+  }
+  // #2: гарантия связности — BFS по проходимой суше от базы игрока; при разрыве прорубаем тонкий
+  // перешеек (вода/горы → суша) до ближайшего достижимого тайла, чтобы ни одна база не была заперта водой.
+  function ensureBaseConnectivity(tiles, w, h, bases) {
+    if (!bases || bases.length < 2) { for (const bi of bases || []) { const t = tiles[bi]; if (t && (t.terrain === 'water' || t.terrain === 'mountain')) { t.terrain = (t.base && t.base !== 'water' && t.base !== 'mountain') ? t.base : 'grass'; t.trees = 0; } } return; }
+    const idx = (x, y) => y * w + x;
+    const passable = i => { const t = tiles[i]; return !!t && t.terrain !== 'water' && t.terrain !== 'mountain'; };
+    const makeLand = t => { if (!t) return; if (t.terrain === 'water' || t.terrain === 'mountain') { t.terrain = (t.base && t.base !== 'water' && t.base !== 'mountain') ? t.base : 'grass'; t.trees = 0; } };
+    const flood = from => {
+      const seen = new Uint8Array(w * h); if (!passable(from)) return seen; const q = [from]; seen[from] = 1;
+      while (q.length) { const c = q.pop(), t = tiles[c]; for (const d of DIRS) { const nx = t.x + d[0], ny = t.y + d[1]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const ni = idx(nx, ny); if (!seen[ni] && passable(ni)) { seen[ni] = 1; q.push(ni); } } }
+      return seen;
+    };
+    // L-образный коридор (строго 4-связный, чтобы A* не упёрся в срез угла): сперва по X, затем по Y
+    const carveL = (aI, bI) => { const a = tiles[aI], b = tiles[bI]; let x = a.x, y = a.y; makeLand(tiles[idx(x, y)]); const sx = b.x > x ? 1 : -1; while (x !== b.x) { x += sx; makeLand(tiles[idx(x, y)]); } const sy = b.y > y ? 1 : -1; while (y !== b.y) { y += sy; makeLand(tiles[idx(x, y)]); } };
+    for (const bi of bases) makeLand(tiles[bi]);
+    for (let k = 1; k < bases.length; k++) {
+      const seen = flood(bases[0]);
+      if (seen[bases[k]]) continue;                              // уже достижима сушей — мост не нужен
+      const bt = tiles[bases[k]]; let nearest = bases[0], bd = 1e9;
+      for (let i = 0; i < w * h; i++) { if (!seen[i]) continue; const t = tiles[i]; const dd = Math.abs(t.x - bt.x) + Math.abs(t.y - bt.y); if (dd < bd) { bd = dd; nearest = i; } }
+      carveL(bases[k], nearest);                                 // прорубаем перешеек к главной группе
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -80947,8 +80972,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   const hpMul = fac => (fac.race.bonus.hpMul || 1) * (1 + 0.15 * fac.up.army);
   const trainMul = fac => (fac.race.bonus.trainMul || 1);
   const towerMul = fac => (fac.race.bonus.towerMul || 1) * (1 + 0.2 * fac.up.def);
+  // #5: улучшенная казарма/лагерь/завод обучают быстрее — −10% ко времени найма за уровень здания
+  const trainTime = (fac, def, b) => def.build * trainMul(fac) * (1 - 0.1 * (((b && b.lvl) || 1) - 1));
 
-  function popCap(fid) { let c = 0; for (const b of bldsOf(fid)) c += (b.def.pop || 0); return c; }
+  // #5: улучшение здания даёт БОЛЬШЕ ФУНКЦИИ — дома/ратуша/казармы с уровнем поднимают предел населения (+40% за ур.)
+  function popCap(fid) { let c = 0; for (const b of bldsOf(fid)) { if (!b.def.pop) continue; c += b.def.pop * (1 + 0.4 * ((b.lvl || 1) - 1)); } return Math.round(c); }
   function popUsed(fid) { let p = 0; for (const u of unitsOf(fid)) p += u.type.pop; return p; }
 
   function nearbyForests(fid) {
@@ -81002,6 +81030,13 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     }
   }
   const bldCost = (race, def) => { const k = (race && race.bonus.buildMul) || 1; const c = def.cost || {}; const out = { gold: Math.round((c.gold || 0) * k), food: Math.round((c.food || 0) * k), wood: Math.round((c.wood || 0) * k) }; for (const m of MAT_IDS) if (c[m]) out[m] = c[m]; return out; };   // материалы не дешевеют от расового бонуса — они одинаково ценны
+  // #6: мягкий потолок на башни — каждая следующая башня у этой фракции ДОРОЖЕ предыдущей (анти-черепаха).
+  // Так стена из 5 башен перестаёт быть авто-победой, но одиночная оборона остаётся доступной.
+  function effBldCost(f, def) {
+    const c = bldCost(f.race, def);
+    if (def.id === 'tower') { const n = bldsOf(f.id).filter(b => b.id === 'tower').length; const mul = 1 + 0.6 * n; c.gold = Math.round(c.gold * mul); c.wood = Math.round((c.wood || 0) * mul); if (c.food) c.food = Math.round(c.food * mul); }
+    return c;
+  }
   const canPay = (f, c) => RES_KEYS.every(k => (f[k] || 0) >= (c[k] || 0));
   const pay = (f, c) => { for (const k of RES_KEYS) if (c[k]) f[k] = (f[k] || 0) - c[k]; };
   function addXP(fid, n) { const f = facOf(fid); f.xp += n; const nl = Math.floor(Math.sqrt(f.xp / 40)) + 1; if (nl > f.level) { f.level = nl; if (fid === 0) toastF(`${ic('star', 16)}<span>Уровень державы ${nl}!</span>`); } }
@@ -81137,9 +81172,11 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (b.def.dmg && b.def.range) {
       b.cd -= dt;
       if (b.cd <= 0) {
-        let best = null, bd = b.def.range;
+        // #5: улучшенная башня бьёт сильнее и дальше (+22% урона, +10% дальности за уровень)
+        const lvl = b.lvl || 1, rng = b.def.range * (1 + 0.1 * (lvl - 1)), dmg = b.def.dmg * (1 + 0.22 * (lvl - 1)) * towerMul(facOf(b.fac));
+        let best = null, bd = rng;
         for (const u of G.units) { if (u.fac === b.fac || allied(b.fac, u.fac)) continue; const d = dist(u.x, u.y, b.gx, b.gy); if (d <= bd) { bd = d; best = u; } }
-        if (best) { best.hp -= b.def.dmg * towerMul(facOf(b.fac)); best.hitFx = 0.2; markCombat(best); b.cd = b.def.atkCd || 1.1; if (best.hp <= 0) onUnitKilled(best, b.fac); }
+        if (best) { best.hp -= dmg; best.hitFx = 0.2; markCombat(best); b.cd = b.def.atkCd || 1.1; if (best.hp <= 0) onUnitKilled(best, b.fac); }
       }
     }
   }
@@ -81389,14 +81426,14 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (o.id === f.id || !o.alive) continue;
       if (o.id > f.id) { const border = near(f, o); addRel(f.id, o.id, border ? -(1 + Math.round((1 - w.ally) * 3)) : Math.round(w.ally * 2)); if (Math.random() < 0.1) addRel(f.id, o.id, (Math.random() < w.ally) ? 16 : -16); }
     }
-    if (Math.random() < 0.3) { const border = near(f, facOf(0)); addRel(0, f.id, border ? -1 : Math.round(w.ally * 2)); }
+    if (Math.random() < 0.3) { const border = near(f, facOf(0)); const d = border ? -1 : Math.round(w.ally * 2); addRel(0, f.id, (f._war0 && d > 0) ? 0 : d); }
   }
   function goldTileNear(f) { for (const b of bldsOf(f.id)) for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) { const t = tileAt(b.gx + dx, b.gy + dy); if (t && t.gold && !bldAt(t.x, t.y)) return t; } return null; }
   function uranTileNear(f) { for (const b of bldsOf(f.id)) for (let dx = -BUILD_RADIUS; dx <= BUILD_RADIUS; dx++) for (let dy = -BUILD_RADIUS; dy <= BUILD_RADIUS; dy++) { const t = tileAt(b.gx + dx, b.gy + dy); if (t && t.uran && !bldAt(t.x, t.y)) return t; } return null; }
   function near(a, b) { for (const ba of bldsOf(a.id)) for (const bb of bldsOf(b.id)) if (Math.abs(ba.gx - bb.gx) + Math.abs(ba.gy - bb.gy) < 10) return true; return false; }
   function botBuild(f, id) {
     const def = bldDef(id); if (!def || def.era > f.era) return;
-    const c = bldCost(f.race, def); if (!canPay(f, c)) return;
+    const c = effBldCost(f, def); if (!canPay(f, c)) return;
     const spot = botPlace(f, def);
     if (spot) { pay(f, c); addBuilding(f.id, id, spot.x, spot.y, false); }
   }
@@ -81428,9 +81465,12 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     // предпочтения по характеру/эпохе: тянутся к сильнейшему доступному
     if (w.aggro > 0.6) { for (const pref of ['mech', 'tank', 'ram', 'cannon']) if (opts.includes(pref) && Math.random() < 0.5) { uid = pref; break; } }
     if (w.army > 0.6) { for (const pref of ['tank', 'cavalry', 'rifle', 'musket']) if (opts.includes(pref) && Math.random() < 0.4) { uid = pref; break; } }
+    // #6: против вражеских башен ИИ тянется к осадным/дальнобойным (ломать черепаху, а не гибнуть в ближнем).
+    // Чем выше сложность — тем надёжнее этот выбор (на высшей ИИ реально угрожает туртлу).
+    if (enemyTowers(f)) { const bias = 0.5 + (G.diff.star || 0) * 0.22; for (const pref of ['cannon', 'ram', 'tank', 'mech', 'rifle', 'musket', 'archer']) if (opts.includes(pref) && Math.random() < bias) { uid = pref; break; } }
     const def = unitDef(uid), c = uCost(def);
     if (!canPay(f, c)) return;
-    pay(f, c); b.q.push({ def, t: def.build * trainMul(f) });
+    pay(f, c); b.q.push({ def, t: trainTime(f, def, b) });
   }
   function botUpgrade(f, w) {
     const order = w.eco > w.army ? ['eco', 'army', 'def'] : (w.def > w.army ? ['def', 'army', 'eco'] : ['army', 'eco', 'def']);
@@ -81452,17 +81492,23 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const pushAt = Math.max(4, Math.round(6 + (1 - w.aggro) * 8 - ramp * 7)); // порог атаки падает со временем
     if (w.def > 0.85 && ramp < 0.55) { if (myTH && Math.random() < 0.4) orderMoveGroup(army, myTH.gx + rnd(5) - 2, myTH.gy + rnd(5) - 2, false); return; }
     if (army.length >= pushAt && Math.random() < aggro) {
-      const tgt = enemyTarget(f);
+      let tgt = enemyTarget(f);
+      // #6: ломаем черепаху — если у врага есть башни и у нас набралось ≥2 осадных/дальнобойных,
+      // фокусируем именно башню этими юнитами (ближний бой не бросаем в мясорубку под башни).
+      const siege = army.filter(u => u.type.kind === 'siege' || u.type.kind === 'rng' || u.type.kind === 'tank' || u.type.kind === 'mech');
+      const tt = towerTargetFor(f);
+      const breakTowers = !!tt && siege.length >= 2;
+      if (breakTowers) tgt = tt;
       if (tgt) {
         // #2: первая волна нарастает — в первые секунды после перемирия бот бросает в бой ЛИШЬ часть армии,
         // растущую до полной за diff.wave секунд (остальные ждут дома). Новичок переживает первый натиск.
         const sinceGrace = G.time - grace, wave = G.diff.wave || 45;
         const commit = clamp(0.3 + 0.7 * (sinceGrace / wave), 0.3, 1);
-        let force = army;
-        if (commit < 0.999 && army.length > 2) {
-          const n = Math.max(2, Math.round(army.length * commit));
+        let force = breakTowers ? siege : army;
+        if (commit < 0.999 && force.length > 2) {
+          const n = Math.max(2, Math.round(force.length * commit));
           const tx = tgt.gx != null ? tgt.gx : tgt.x, ty = tgt.gy != null ? tgt.gy : tgt.y;
-          force = army.slice().sort((a, b) => dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty)).slice(0, n);
+          force = force.slice().sort((a, b) => dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty)).slice(0, n);
         }
         if (tgt.gx != null) orderAttackBld(force, tgt); else orderAttackUnit(force, tgt);
       }
@@ -81503,6 +81549,14 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const myTH = bldsOf(f.id)[0]; if (!myTH) return null;
     let best = null, bd = 1e9;
     for (const b of G.buildings) { if (b.fac === f.id || allied(f.id, b.fac)) continue; const d = Math.hypot(b.gx - myTH.gx, b.gy - myTH.gy) - (b.id === 'townhall' ? 6 : 0); if (d < bd) { bd = d; best = b; } }
+    return best;
+  }
+  // #6: у кого-то рядом есть вражеские башни? и ближайшая такая башня (её ИИ бьёт в первую очередь осадой)
+  const enemyTowers = f => G.buildings.some(b => b.id === 'tower' && b.fac !== f.id && !allied(f.id, b.fac));
+  function towerTargetFor(f) {
+    const myTH = bldsOf(f.id)[0]; if (!myTH) return null;
+    let best = null, bd = 1e9;
+    for (const b of G.buildings) { if (b.id !== 'tower' || b.fac === f.id || allied(f.id, b.fac)) continue; const d = Math.hypot(b.gx - myTH.gx, b.gy - myTH.gy); if (d < bd) { bd = d; best = b; } }
     return best;
   }
 
@@ -81553,7 +81607,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   // причина, по которой здание нельзя строить сейчас ('' = можно)
   function buildReason(def, f) {
     if (def.era > f.era) return 'эпоха: ' + eraName(def.era);
-    const c = bldCost(f.race, def);
+    const c = effBldCost(f, def);
     if (f.wood < c.wood) return 'мало древесины';
     for (const m of MATERIALS) if (c[m.id] && (f[m.id] || 0) < c[m.id]) return 'нужен ' + m.name.toLowerCase();
     if (!canPay(f, c)) return 'мало ресурсов';
@@ -81569,7 +81623,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (def.req === 'gold' && !t.gold) { toastF('<span>Шахту — только на золотой жиле</span>'); return; }
     if (def.req === 'uran' && !t.uran) { toastF('<span>Урановую шахту — только на урановой жиле</span>'); return; }
     if (!bldsOf(0).some(b => Math.abs(b.gx - gx) + Math.abs(b.gy - gy) <= BUILD_RADIUS)) { toastF('<span>Слишком далеко от своих зданий</span>'); return; }
-    const c = bldCost(f.race, def);
+    const c = effBldCost(f, def);
     if (f.wood < c.wood) { toastF(`${woodSVG(14)}<span>Нужна древесина: ${c.wood}</span>`); sndF('wrong'); return; }
     for (const m of MATERIALS) if (c[m.id] && (f[m.id] || 0) < c[m.id]) { toastF(`${matSVG(m.id, 14)}<span>Нужно ${esc(m.name)}: ${c[m.id]} — делай на Заводе/Лесопилке</span>`); sndF('wrong'); return; }
     if (!canPay(f, c)) { toastF('<span>Не хватает золота или еды</span>'); sndF('wrong'); return; }
@@ -81585,7 +81639,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (popUsed(0) + def.pop > popCap(0)) { toastF('<span>Предел населения — строй дома</span>'); sndF('wrong'); return; }
     const c = uCost(def);
     if (!canPay(f, c)) { toastF('<span>Не хватает ресурсов</span>'); sndF('wrong'); return; }
-    pay(f, c); b.q.push({ def, t: def.build * trainMul(f) }); sndF('tap'); renderChrome();
+    pay(f, c); b.q.push({ def, t: trainTime(f, def, b) }); sndF('tap'); renderChrome();
   }
   const upMax = (up, fac) => up.max + fac.era;   // эпоха открывает новые уровни улучшений
   function doUpgrade(trackId) {
@@ -81647,6 +81701,17 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     if (ms.fac === 0) toastF(`${ic('flame', 16)}<span>${esc(d.name)} поразила цель!</span>`);
     else { const th = bldsOf(0)[0]; if (th && dist(th.gx, th.gy, ms.tx, ms.ty) < d.radius + 4) toastF(`${ic('flame', 16)}<span>По нам выпустили ${esc(d.name)}!</span>`); }
   }
+  // #1: объявить войну — разрывает союз и гарантированно ставит отношения ниже порога войны,
+  // после чего юниты/башни/ракеты игрока снова наносят урон этой фракции (проверки идут по ЖИВОМУ allied/atWar).
+  function doDeclareWar(fid) {
+    const o = facOf(fid); if (!o || !o.alive) return;
+    const wasAlly = allied(0, fid);
+    setRel(0, fid, Math.min(rel(0, fid), WARTH - 20));   // −60: уверенно состояние войны
+    o._war0 = true;                                       // игрок объявил войну — бот сам не мирится
+    sndF('wrong'); vibF([40, 30, 60]);
+    toastF(`${ic('flame', 16)}<span>Война объявлена «${esc(o.name)}»${wasAlly ? ' · союз разорван' : ''}! Теперь по ним бьют войска и ракеты</span>`, 3200);
+    renderDiplomacy();
+  }
   function doDiplomacy(fid) {
     if (G.busy) return;
     const f = facOf(fid); if (!f || !f.alive) return;
@@ -81667,6 +81732,15 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   /* ---- улучшение отдельного здания за материалы (сток Кирпича/Доски) ---- */
   const bldLvl = b => b.lvl || 1;
   function bldUpgradeCost(b) { const n = bldLvl(b) + 1; if (n > (BLD_UPGRADE.max || 1)) return null; return BLD_UPGRADE.cost(n); }
+  // #5: что даёт следующий уровень здания (кроме прочности) — для подсказки в панели улучшения
+  function bldUpgradeBenefit(b) {
+    const p = ['+прочность'];
+    if (b.def.pop) p.push('+население');
+    if (b.id === 'tower') p.push('+урон и дальность');
+    if (b.def.produces) p.push('быстрее найм');
+    if (b.def.makes || b.def.gold || b.def.food || b.def.wood || b.def.uran) p.push('+выход');
+    return p.filter((v, i) => p.indexOf(v) === i).join(' · ');
+  }
   function doBuildingUpgrade(b) {
     if (!b || b.fac !== 0) return;
     const c = bldUpgradeCost(b); const f = facOf(0);
@@ -81676,7 +81750,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const grow = 1 + (BLD_UPGRADE.hpMul || 0.3);
     b.maxHp = Math.round(b.maxHp * grow); b.hp = Math.round(b.hp * grow);
     sndF('right'); vibF(12);
-    toastF(`${bMenuIcon(b.id, 15)}<span>${esc(b.def.name)} улучшен → ур.${b.lvl} (прочнее и продуктивнее)</span>`);
+    toastF(`${bMenuIcon(b.id, 15)}<span>${esc(b.def.name)} → ур.${b.lvl}: ${esc(bldUpgradeBenefit(b))}</span>`);
     renderChrome();
   }
 
@@ -81752,6 +81826,18 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const fit = Math.min(cw / W, ch / H) * 0.98;
     G.cam.fit = fit; G.cam.scale = clamp(G.cam.scale || fit, fit, Math.max(fit * 4.5, 2.6)); G.cam._b = b;
     if (!G.camInit) { G.cam.scale = fit; G.cam.ox = (cw - W * fit) / 2 - b.minX * fit; G.cam.oy = (ch - H * fit) / 2 - b.minY * fit; G.camInit = true; }
+    clampCam();
+  }
+  // #3: старт игры — не показываем всю карту целиком, а приближаемся к СВОЕЙ Ратуше (база крупным планом),
+  // чтобы сразу видеть свою базу. Кнопка-прицел и свободный пан/зум по-прежнему доступны.
+  function spawnCamera() {
+    if (!cv || !G) return;
+    const cw = cv.clientWidth || 360, ch = cv.clientHeight || 480;
+    const maxZ = Math.max(G.cam.fit * 5, 2.8);
+    const target = clamp(cw / (22 * HW), G.cam.fit, maxZ);   // ~22 тайла по ширине экрана = база и округа
+    G.cam.scale = target;
+    const th = bldsOf(0).find(b => b.id === 'townhall') || bldsOf(0)[0];
+    if (th) { G.cam.ox = cw / 2 - isoX(th.gx, th.gy) * G.cam.scale; G.cam.oy = ch / 2 - (isoY(th.gx, th.gy) - TH) * G.cam.scale; }
     clampCam();
   }
   function clampCam() {
@@ -82132,7 +82218,9 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const col = fac ? fac.color : '#888';
     const P = bPal(fac && fac.race ? fac.race.id : '');
     const WS = shades(P.wall), SS = shades(P.stone), RS = shades(P.roof);
-    const tier = clamp(fac ? fac.era : 0, 0, 4);              // рост здания с эпохой
+    // #5: визуальный ТИР здания определяется прежде всего его УЛУЧШЕНИЕМ (ур.1→2→3), эпоха лишь добавляет
+    // (дом: шалаш→дом→высотка по уровню; небоскрёб — только у улучшенного здания в поздней эпохе).
+    const tier = clamp(((b.lvl || 1) - 1) + (fac ? Math.floor((fac.era || 0) / 2) : 0), 0, 4);
     const wallBox = (x, y, dx, h) => isoBox(x, y, dx, h, WS.t, WS.l, WS.r);
     const stoneBox = (x, y, dx, h) => isoBox(x, y, dx, h, SS.t, SS.l, SS.r);
     const WIN = hexA('#FFE2A0', .9), WIN2 = hexA('#FFCE7A', .5);
@@ -82314,18 +82402,19 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
       const p = pos(e); pointers.set(e.pointerId, p); moved = false; startPd = Date.now(); startScr = p;
       if (G.selectMode && pointers.size === 1 && !G.launch && !G.placing) G.box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      if (G.placing && pointers.size === 1) { const tf = screenToTileF(p.x, p.y); G._ghost = { x: Math.round(tf.x), y: Math.round(tf.y) }; }
       if (pointers.size === 2) { const a = [...pointers.values()]; lastDist = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
     });
     cv.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId), cur = pos(e); pointers.set(e.pointerId, cur);
-      const frozen = G.placing;  // #6: в режиме наведения ракеты камеру ДВИГАТЬ можно (заморожена только при стройке)
-      if (pointers.size === 2) { if (frozen) return; const a = [...pointers.values()]; const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); const mid = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; if (lastDist) zoomAt(mid.x, mid.y, d / lastDist); lastDist = d; moved = true; G.box = null; return; }
+      // #4: во время стройки И наведения ракеты карту можно свободно двигать/масштабировать;
+      // постановка/пуск — отдельным осознанным ТАПОМ (перетаскивание помечается moved → ничего не ставит).
+      if (pointers.size === 2) { const a = [...pointers.values()]; const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); const mid = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; if (lastDist) zoomAt(mid.x, mid.y, d / lastDist); lastDist = d; moved = true; G.box = null; return; }
       if (G.box) { G.box.x1 = cur.x; G.box.y1 = cur.y; moved = true; return; }
       const dx = cur.x - prev.x, dy = cur.y - prev.y; if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      if (G.placing) { const tf = screenToTileF(cur.x, cur.y); G._ghost = { x: Math.round(tf.x), y: Math.round(tf.y) }; return; }
-      if (frozen) return;
       G.cam.ox += dx; G.cam.oy += dy; clampCam();
+      if (G.placing) { const tf = screenToTileF(cur.x, cur.y); G._ghost = { x: Math.round(tf.x), y: Math.round(tf.y) }; }
     });
     const up = e => {
       if (!pointers.has(e.pointerId)) return;
@@ -82335,7 +82424,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       if (!moved && Date.now() - startPd < 450 && pointers.size === 0) tap(p.x, p.y);
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('wheel', e => { e.preventDefault(); if (G.placing) return; const p = pos(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
+    cv.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
   }
   function zoomAt(sx, sy, f) { const before = s2w(sx, sy); G.cam.scale = clamp(G.cam.scale * f, G.cam.fit, Math.max(G.cam.fit * 5, 2.8)); G.cam.ox = sx - before.x * G.cam.scale; G.cam.oy = sy - before.y * G.cam.scale; clampCam(); }
 
@@ -82432,7 +82521,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       <div class="st-panel" id="st-panel"></div>
       <div class="st-bar" id="st-bar"></div></div>`;
     setupCanvas(el.querySelector('#st-canvas'));
-    G.camInit = false; fitCamera(); bakeTerrain();
+    G.camInit = false; fitCamera(); spawnCamera(); bakeTerrain();
     el.onclick = onGameClick;
     if (!escHandler) { escHandler = e => { if (!G || !cv || e.key !== 'Escape') return; if (G.placing) { G.placing = null; G._ghost = null; G.placeSet = null; } else if (G.launch) { G.launch = null; } else { clearSel(); } renderChrome(); }; try { document.addEventListener('keydown', escHandler); } catch (e) { /* */ } }
     renderChrome();
@@ -82494,7 +82583,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
     const grace = G.diff.grace || 0;
     if (underAttack()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('flame', 16)} <b>⚠ НА БАЗУ НАПАЛИ!</b></span><button class="st-ban-x" data-act="locate">${ic('target', 15)} К базе</button>`; }
     else if (combatOffscreen()) { ban.className = 'st-banner on alarm'; ban.innerHTML = `<span>${ic('sword', 16)} <b>⚔ Бой! твои войска гибнут</b></span><button class="st-ban-x" data-act="locateFight">${ic('target', 15)} К бою</button>`; }
-    else if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${bMenuIcon(G.placing, 15)} Строительство: <b>${esc(d.name)}</b>${vein}</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
+    else if (G.placing) { const d = bldDef(G.placing); const vein = d.req === 'gold' ? ' — тапни золотую жилу' : d.req === 'uran' ? ' — тапни урановую жилу' : ' — тапни зелёную клетку'; ban.className = 'st-banner on'; ban.innerHTML = `<span>${bMenuIcon(G.placing, 15)} Строительство: <b>${esc(d.name)}</b>${vein} · карту можно двигать</span><button class="st-ban-x" data-act="cancelPlace">${ic('x', 16)} Отмена</button>`; }
     else if (G.launch) { const m = missDef(G.launch.mid); const aimed = !!G.launch.aim; ban.className = 'st-banner on fire'; ban.innerHTML = `<span>${ic('flame', 15)} <b>${esc(m.name)}</b>: ${aimed ? 'двойной тап по точке — <b>ПУСК</b>' : 'тапни — навести прицел'} · карту можно двигать</span><button class="st-ban-x" data-act="cancelLaunch">${ic('x', 16)} Отмена</button>`; }
     else if (G.time < grace) { const left = Math.max(0, Math.ceil(grace - G.time)); ban.className = 'st-banner on peace'; ban.innerHTML = `<span>${ic('shield', 15)} Мир: <b>${left}с</b> · цель — снести Ратушу врага (метка ВРАГ), свою сберечь. Шахта на золотой жиле = сильная экономика</span>`; }
     else { ban.className = 'st-banner'; ban.innerHTML = ''; }
@@ -82514,22 +82603,24 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   }
   function panelHTML() {
     if (G.launch) { const m = missDef(G.launch.mid); return `<div class="st-p-h st-hint">${ic('flame', 15)} <b>${esc(m.name)}</b>: тапни — навести прицел (карту можно двигать/масштабировать), <b>двойной тап</b> по точке — пуск.</div><button class="st-btn soft wide" data-act="cancelLaunch">${ic('x', 15)} Отмена наведения</button>`; }
-    if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${bMenuIcon(G.placing, 15)} <b>${esc(d.name)}</b>: ${hint} (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
+    if (G.placing) { const d = bldDef(G.placing); const n = G.placeSet ? G.placeSet.size : 0; const hint = d.req === 'gold' ? 'Тапни по подсвеченной золотой жиле.' : d.req === 'uran' ? 'Тапни по подсвеченной урановой жиле.' : 'Тапни по зелёной подсвеченной клетке.'; return `<div class="st-p-h st-hint">${bMenuIcon(G.placing, 15)} <b>${esc(d.name)}</b>: ${hint} Карту можно двигать и масштабировать — постановка по тапу. (${n} мест)</div><button class="st-btn soft wide" data-act="cancelPlace">${ic('x', 15)} Отмена стройки</button>`; }
     if (G.selBld) {
       const b = G.selBld; const prod = (b.def.produces || []).filter(id => unitDef(id).era <= facOf(0).era);
       let a = '<div class="st-acts">';
       if (prod.length) { a += `<button class="st-btn" data-act="trainMenu">${uMenuIcon('militia', 16)} Обучить</button>`; a += `<button class="st-btn soft" data-act="rally">${ic('flag', 16)} Точка сбора</button>`; }
       if (b.def.research) a += `<button class="st-btn" data-act="science">${ic('book', 16)} Исследования</button>`;
       if (b.def.missiles) a += `<button class="st-btn" data-act="siloMenu">${ic('flame', 16)} Ракеты${b.ready && b.ready.length ? ' (' + b.ready.length + ')' : ''}</button>`;
-      // сток материалов: улучшение этого здания за Кирпич/Доску
+      // сток материалов: улучшение этого здания за Кирпич/Доску (+прочность и больше функции)
       const upc = bldUpgradeCost(b);
-      if (upc) { const can = canPay(facOf(0), upc); a += `<button class="st-btn ${can ? '' : 'soft'}" data-act="bldUp">${ic('star', 16)} Улучшить <span class="st-cost">${matCostStr(upc)}</span></button>`; }
+      let upHint = '';
+      if (upc) { const can = canPay(facOf(0), upc); a += `<button class="st-btn ${can ? '' : 'soft'}" data-act="bldUp">${ic('star', 16)} Улучшить → ур.${bldLvl(b) + 1} <span class="st-cost">${matCostStr(upc)}</span></button>`; upHint = `<div class="st-p-h st-hint">${ic('star', 13)} Улучшение до ур.${bldLvl(b) + 1}: ${esc(bldUpgradeBenefit(b))}</div>`; }
+      else upHint = `<div class="st-p-h st-hint">Здание улучшено до предела (ур.${bldLvl(b)}).</div>`;
       a += '</div>';
       const hasAct = true;
       const q = (b.q && b.q.length) ? `<div class="st-p-row">${b.q.map(j => `<span class="st-bl">${j.def ? uMenuIcon(j.def.id, 12) : ic('flame', 12)}${Math.ceil(j.t)}с</span>`).join('')}</div>` : '';
       const makes = b.def.makes ? `<div class="st-p-h st-hint">${MATERIALS.filter(m => b.def.makes[m.id]).map(m => matSVG(m.id, 13) + ' ' + esc(m.name)).join(', ')} — производит, пока стоит</div>` : (prod.length || b.def.research || b.def.missiles ? '' : `<div class="st-p-h st-hint">${esc(b.def.desc || '')}</div>`);
       const lvl = bldLvl(b) > 1 ? ` · ур.${bldLvl(b)}` : '';
-      return `<div class="st-p-h">${bMenuIcon(b.id, 15)} <b>${esc(b.def.name)}</b>${lvl} · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${makes}${hasAct ? a : ''}`;
+      return `<div class="st-p-h">${bMenuIcon(b.id, 15)} <b>${esc(b.def.name)}</b>${lvl} · прочность ${Math.ceil(b.hp)}/${b.maxHp}</div>${q}${makes}${upHint}${hasAct ? a : ''}`;
     }
     if (G.sel.length) {
       const by = {}; for (const u of G.sel) by[u.type.id] = (by[u.type.id] || 0) + 1;
@@ -82575,7 +82666,7 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
   function renderBuildMenu() {
     const f = facOf(0);
     const rows = BUILDINGS.filter(b => b.id !== 'townhall').map(b => {
-      const c = bldCost(f.race, b);
+      const c = effBldCost(f, b);
       const reqNote = b.req === 'gold' ? ' · на золотой жиле' : b.req === 'uran' ? ' · на урановой жиле' : '';
       const reason = buildReason(b, f);
       const dis = !!reason;
@@ -82643,13 +82734,16 @@ ${m.rigs.length ? slotsHTML(m, false) : ''}
       const gift = `<button class="st-btn sm" data-gift="${f.id}">${COINIC} Подарить 50</button>`;
       const trade = `<button class="st-btn sm ${war ? 'soft' : ''}" data-trade="${f.id}" ${war ? 'disabled' : ''}>${ic('swap', 14)} Торговать</button>`;
       const alli = ally ? `<span class="st-ally">${ic('check', 13)} союз</span>` : `<button class="st-btn sm" data-diplo="${f.id}">${ic('flag', 14)} Союз (слово)</button>`;
-      return `<div class="st-diprow"><div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.pers ? f.pers.name : ''}</small></div>${relMeter(v)}<div class="st-dip-bot"><small><span class="st-stat ${statCls}">${status}</span> · ${v > 0 ? '+' : ''}${v}</small>${offer}</div><div class="st-acts" style="margin-top:7px">${gift}${trade}${alli}</div></div>`;
+      // #1: пока не воюем — можно объявить войну (разрывает союз, открывает путь к победе над бывшим союзником)
+      const warBtn = war ? `<span class="st-stat war">война</span>` : `<button class="st-btn sm soft" data-war="${f.id}">${ic('flame', 14)} Объявить войну</button>`;
+      return `<div class="st-diprow"><div class="st-dip-top"><span class="st-dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><small>${f.pers ? f.pers.name : ''}</small></div>${relMeter(v)}<div class="st-dip-bot"><small><span class="st-stat ${statCls}">${status}</span> · ${v > 0 ? '+' : ''}${v}</small>${offer}</div><div class="st-acts" style="margin-top:7px">${gift}${trade}${alli}${warBtn}</div></div>`;
     }).join('');
     const sub = subSheet(`<div class="st-sub-h"><b>Дипломатия</b><button class="st-x sm" data-sub="close">${ic('x', 18)}</button></div><p class="st-note">Подарки и торговля поднимают отношения. Союз (порог ${ALLY}) — через верный ответ на слово; с теми, кто в войне (${WARTH} и ниже), торговать нельзя.</p>${rows || '<p class="st-note">Соперников не осталось.</p>'}`);
     sub.onclick = e => {
       if (e.target.closest('[data-sub="close"]')) return closeSub();
       const g = e.target.closest('[data-gift]'); if (g) return doGift(+g.dataset.gift, 50);
       const t = e.target.closest('[data-trade]'); if (t && !t.disabled) return renderTrade(+t.dataset.trade);
+      const wr = e.target.closest('[data-war]'); if (wr) return doDeclareWar(+wr.dataset.war);
       const b = e.target.closest('[data-diplo]'); if (b) return doDiplomacy(+b.dataset.diplo);
     };
   }

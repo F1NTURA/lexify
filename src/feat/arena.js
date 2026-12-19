@@ -35,9 +35,9 @@
   /* ---------- геометрия поля (field-units) ---------- */
   const FW = 90, FH = 160;
   const ROAD_X = 45, ROAD_HW = 9;
-  const CASTLE = { e: { x: 45, y: 13 }, p: { x: 45, y: 147 } };
+  const CASTLE = { e: { x: 45, y: 15 }, p: { x: 45, y: 145 } };
   const CASTLE_R = 9;            // игровой радиус достижимости замка (НЕ визуальный размер)
-  const CASTLE_W = 20, CASTLE_H = 16; // визуальный размер замка (field-units)
+  const CASTLE_W = 20, CASTLE_H = 15; // визуальный размер замка (field-units)
   const SLOT_SZ = 9;
   const WALL = 3;
   const foe = s => s === 'p' ? 'e' : 'p';
@@ -874,20 +874,18 @@
     G.view = { scale, ox, oy, cw, ch };
     const X = x => ox + x * scale, Y = y => oy + y * scale, SC = v => v * scale;
 
-    // фон: земля двух половин
-    ctx.fillStyle = '#20331f'; ctx.fillRect(X(0), Y(0), SC(FW), SC(FH / 2));
-    ctx.fillStyle = '#1b2733'; ctx.fillRect(X(0), Y(FH / 2), SC(FW), SC(FH / 2));
-    // внешняя стена
-    ctx.lineWidth = SC(WALL * 1.2); ctx.strokeStyle = '#3a3a40';
-    ctx.strokeRect(X(WALL / 2), Y(WALL / 2), SC(FW - WALL), SC(FH - WALL));
-
-    // дорога (камень)
-    const rx = X(ROAD_X - ROAD_HW), rw = SC(ROAD_HW * 2);
-    const rg = ctx.createLinearGradient(rx, 0, rx + rw, 0);
-    rg.addColorStop(0, '#6b6b72'); rg.addColorStop(.5, '#86868e'); rg.addColorStop(1, '#6b6b72');
-    ctx.fillStyle = rg; ctx.fillRect(rx, Y(6), rw, SC(FH - 12));
-    ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = Math.max(1, SC(0.5));
-    for (let yy = 10; yy < FH - 8; yy += 7) { ctx.beginPath(); ctx.moveTo(rx, Y(yy)); ctx.lineTo(rx + rw, Y(yy)); ctx.stroke(); }
+    // фон: трава (яркая, верх чуть темнее — сторона врага)
+    const gg = ctx.createLinearGradient(0, Y(0), 0, Y(FH));
+    gg.addColorStop(0, '#84BF3D'); gg.addColorStop(1, '#6FAA2F');
+    ctx.fillStyle = gg; ctx.fillRect(X(0), Y(0), SC(FW), SC(FH));
+    ctx.fillStyle = 'rgba(0,0,0,.05)'; ctx.fillRect(X(0), Y(0), SC(FW), SC(FH / 2));
+    // декоративные кусты по углам
+    for (const bp of [[9, 11], [81, 11], [10, 150], [80, 150], [11, 79], [80, 81]]) bush(ctx, X, Y, SC, bp[0], bp[1]);
+    // каменная дорога
+    drawRoad(ctx, X, Y, SC);
+    // ограды баз с угловыми башнями
+    drawEnclosure(ctx, X, Y, SC, 'e');
+    drawEnclosure(ctx, X, Y, SC, 'p');
 
     // слоты (пунктир)
     for (const s of G.slots) {
@@ -896,7 +894,7 @@
       ctx.save();
       ctx.setLineDash([SC(1.6), SC(1.4)]);
       ctx.lineWidth = Math.max(1, SC(0.5));
-      ctx.strokeStyle = highlight ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.18)';
+      ctx.strokeStyle = highlight ? 'rgba(255,214,10,.95)' : 'rgba(255,255,255,.42)';
       const half = SLOT_SZ / 2;
       ctx.strokeRect(X(s.x - half), Y(s.y - half), SC(SLOT_SZ), SC(SLOT_SZ));
       if (highlight) { ctx.fillStyle = 'rgba(255,214,10,.12)'; ctx.fillRect(X(s.x - half), Y(s.y - half), SC(SLOT_SZ), SC(SLOT_SZ)); }
@@ -922,29 +920,122 @@
     hudSync();
   }
 
-  function drawCastle(ctx, X, Y, SC, side) {
-    const c = CASTLE[side], st = G.castle[side], col = G.race[side].castleColor;
-    const w = CASTLE_W, h = CASTLE_H;
-    ctx.save();
-    if (st.hit > 0) { st.hit -= 0.016; ctx.globalAlpha = 1; }
-    // тень
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(X(c.x), Y(c.y + h / 2 + 1), SC(w / 2), SC(3), 0, 0, 7); ctx.fill();
-    // корпус
-    ctx.fillStyle = col; roundRect(ctx, X(c.x - w / 2), Y(c.y - h / 2), SC(w), SC(h), SC(2)); ctx.fill();
-    // зубцы
-    ctx.fillStyle = shade(col, -18);
-    for (let i = 0; i < 5; i++) { const bx = c.x - w / 2 + 1 + i * (w - 2) / 5; ctx.fillRect(X(bx), Y(c.y - h / 2 - 3), SC((w - 2) / 5 - 1), SC(3)); }
-    // башня-ворота
-    ctx.fillStyle = shade(col, -30); ctx.fillRect(X(c.x - 3), Y(c.y - 1), SC(6), SC(h / 2 + 1));
-    if (st.hit > 0) { ctx.fillStyle = 'rgba(255,80,60,.4)'; roundRect(ctx, X(c.x - w / 2), Y(c.y - h / 2), SC(w), SC(h), SC(2)); ctx.fill(); }
+  /* ---------- декор поля: кусты / дорога / ограды / пилюли ---------- */
+  function bush(ctx, X, Y, SC, x, y) {
+    ctx.fillStyle = '#5E9A28';
+    for (const p of [[0, 0, 2.6], [-1.8, 0.4, 1.8], [1.8, 0.4, 1.8]]) { ctx.beginPath(); ctx.arc(X(x + p[0]), Y(y + p[1]), SC(p[2]), 0, 7); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.arc(X(x - 0.6), Y(y - 0.9), SC(1), 0, 7); ctx.fill();
+  }
+
+  function drawRoad(ctx, X, Y, SC) {
+    const rx0 = ROAD_X - ROAD_HW, rx1 = ROAD_X + ROAD_HW, y0 = 6, y1 = FH - 6;
+    ctx.fillStyle = '#D8C29A'; ctx.fillRect(X(rx0), Y(y0), SC(ROAD_HW * 2), SC(y1 - y0));
+    const bw = (ROAD_HW * 2) / 3, bh = 4;
+    for (let ry = y0, row = 0; ry < y1; ry += bh, row++) {
+      const off = (row % 2) ? bw / 2 : 0;
+      for (let rx = rx0 - bw + off; rx < rx1 + bw; rx += bw) {
+        const cx0 = Math.max(rx0, rx), cx1 = Math.min(rx1, rx + bw - 0.5), cy1 = Math.min(y1, ry + bh - 0.5);
+        if (cx1 <= cx0 || cy1 <= ry) continue;
+        ctx.fillStyle = ((row + Math.round(rx)) % 2) ? '#DECBA4' : '#D1BA8E';
+        roundRect(ctx, X(cx0), Y(ry), SC(cx1 - cx0), SC(cy1 - ry), SC(0.8)); ctx.fill();
+      }
+    }
+    ctx.strokeStyle = 'rgba(120,96,60,.5)'; ctx.lineWidth = Math.max(1, SC(0.8));
+    ctx.strokeRect(X(rx0), Y(y0), SC(ROAD_HW * 2), SC(y1 - y0));
+  }
+
+  function drawEnclosure(ctx, X, Y, SC, side) {
+    const e = side === 'e';
+    const x0 = 6, x1 = 84, y0 = e ? 23 : 83, y1 = e ? 77 : 137;
+    const g0 = ROAD_X - ROAD_HW - 0.5, g1 = ROAD_X + ROAD_HW + 0.5;
+    const stone = '#E7E0D1', dark = '#C7BEAA', th = 2.2;
+    const hbar = (xa, xb, yy) => {
+      if (xb <= xa) return;
+      ctx.fillStyle = dark; roundRect(ctx, X(xa), Y(yy - th / 2) + SC(0.4), SC(xb - xa), SC(th), SC(th / 2)); ctx.fill();
+      ctx.fillStyle = stone; roundRect(ctx, X(xa), Y(yy - th / 2), SC(xb - xa), SC(th * 0.7), SC(th / 2)); ctx.fill();
+    };
+    const vbar = (xx, ya, yb) => {
+      if (yb <= ya) return;
+      ctx.fillStyle = dark; roundRect(ctx, X(xx - th / 2) + SC(0.4), Y(ya), SC(th), SC(yb - ya), SC(th / 2)); ctx.fill();
+      ctx.fillStyle = stone; roundRect(ctx, X(xx - th / 2), Y(ya), SC(th * 0.7), SC(yb - ya), SC(th / 2)); ctx.fill();
+    };
+    hbar(x0, g0, y0); hbar(g1, x1, y0); hbar(x0, g0, y1); hbar(g1, x1, y1);
+    vbar(x0, y0, y1); vbar(x1, y0, y1);
+    const top = e ? '#E5423B' : '#3E7BDA';
+    for (const p of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+      const px = p[0], py = p[1];
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(X(px), Y(py + 2.4), SC(2.4), SC(1), 0, 0, 7); ctx.fill();
+      ctx.fillStyle = dark; roundRect(ctx, X(px - 2), Y(py - 2), SC(4), SC(4), SC(1)); ctx.fill();
+      ctx.fillStyle = stone; roundRect(ctx, X(px - 2), Y(py - 2), SC(4), SC(2.6), SC(1)); ctx.fill();
+      ctx.fillStyle = top; ctx.beginPath(); ctx.moveTo(X(px), Y(py - 5.2)); ctx.lineTo(X(px + 2.4), Y(py - 2.2)); ctx.lineTo(X(px - 2.4), Y(py - 2.2)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = shade(top, -24); ctx.beginPath(); ctx.moveTo(X(px), Y(py - 5.2)); ctx.lineTo(X(px + 2.4), Y(py - 2.2)); ctx.lineTo(X(px), Y(py - 2.2)); ctx.closePath(); ctx.fill();
+    }
+  }
+
+  // пилюля с заливкой-долей (HP замка): тёмный фон + цветная часть + текст
+  function pill(ctx, X, Y, SC, fx, fy, text, col, pct) {
+    const px = X(fx), py = Y(fy);
+    ctx.font = `800 ${Math.max(9, SC(3.4))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(text).width, padX = Math.max(7, SC(2.6)), h = Math.max(15, SC(5.2)), w = tw + padX * 2;
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; roundRect(ctx, px - w / 2, py - h / 2 + SC(0.8), w, h, h / 2); ctx.fill();
+    ctx.fillStyle = '#2a2320'; roundRect(ctx, px - w / 2, py - h / 2, w, h, h / 2); ctx.fill();
+    ctx.save(); roundRect(ctx, px - w / 2, py - h / 2, w, h, h / 2); ctx.clip();
+    ctx.fillStyle = col; ctx.fillRect(px - w / 2, py - h / 2, w * clamp(pct, 0, 1), h);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(px - w / 2, py - h / 2, w, h * 0.42);
     ctx.restore();
-    // HP над замком
-    const bw = w + 2, pct = st.hp / st.max;
-    const by = side === 'e' ? c.y + h / 2 + 3 : c.y - h / 2 - 7;
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; roundRect(ctx, X(c.x - bw / 2), Y(by), SC(bw), SC(2.6), SC(1.2)); ctx.fill();
-    ctx.fillStyle = side === 'p' ? '#30D158' : '#FF453A'; roundRect(ctx, X(c.x - bw / 2), Y(by), SC(bw * clamp(pct, 0, 1)), SC(2.6), SC(1.2)); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.max(8, SC(3.2))}px system-ui`; ctx.textAlign = 'center';
-    ctx.fillText(Math.ceil(st.hp) + '', X(c.x), Y(by + (side === 'e' ? 5.2 : -1.2)));
+    ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = Math.max(1, SC(0.5)); roundRect(ctx, px - w / 2, py - h / 2, w, h, h / 2); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillText(text, px, py + 0.5);
+    ctx.textBaseline = 'alphabetic';
+  }
+  // маленькая тёмная пилюля-ярлык (таймер спавна 0:09)
+  function tagPill(ctx, X, Y, SC, fx, fy, text) {
+    const px = X(fx), py = Y(fy);
+    ctx.font = `700 ${Math.max(8, SC(2.8))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(text).width, padX = Math.max(4, SC(1.5)), h = Math.max(12, SC(3.9)), w = tw + padX * 2;
+    ctx.fillStyle = 'rgba(18,20,26,.82)'; roundRect(ctx, px - w / 2, py - h / 2, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(text, px, py + 0.3);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  function drawCastle(ctx, X, Y, SC, side) {
+    const c = CASTLE[side], st = G.castle[side];
+    const race = G.race[side];
+    const body = race.castleColor || '#8A8A92';
+    const accent = (race.palette && race.palette.main) || (side === 'p' ? '#3E7BDA' : '#E5423B');
+    const w = CASTLE_W, h = CASTLE_H, cx = c.x, cy = c.y;
+    ctx.save();
+    if (st.hit > 0) st.hit -= 0.016;
+    // тень-платформа
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(X(cx), Y(cy + h / 2 + 1.5), SC(w / 2 + 2), SC(3.4), 0, 0, 7); ctx.fill();
+    // боковые башни с конусами
+    const towerW = 5;
+    for (const tx of [cx - w / 2 + 1.5, cx + w / 2 - 1.5]) {
+      const tg = ctx.createLinearGradient(X(tx - towerW / 2), 0, X(tx + towerW / 2), 0);
+      tg.addColorStop(0, shade(body, -14)); tg.addColorStop(.5, shade(body, 16)); tg.addColorStop(1, shade(body, -14));
+      ctx.fillStyle = tg; roundRect(ctx, X(tx - towerW / 2), Y(cy - h / 2 - 1), SC(towerW), SC(h + 1), SC(1)); ctx.fill();
+      ctx.fillStyle = accent; ctx.beginPath(); ctx.moveTo(X(tx), Y(cy - h / 2 - 5.5)); ctx.lineTo(X(tx + towerW / 2 + 0.5), Y(cy - h / 2 - 1)); ctx.lineTo(X(tx - towerW / 2 - 0.5), Y(cy - h / 2 - 1)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = shade(accent, -26); ctx.beginPath(); ctx.moveTo(X(tx), Y(cy - h / 2 - 5.5)); ctx.lineTo(X(tx + towerW / 2 + 0.5), Y(cy - h / 2 - 1)); ctx.lineTo(X(tx), Y(cy - h / 2 - 1)); ctx.closePath(); ctx.fill();
+    }
+    // центральный корпус
+    const bg = ctx.createLinearGradient(0, Y(cy - h / 2), 0, Y(cy + h / 2));
+    bg.addColorStop(0, shade(body, 18)); bg.addColorStop(1, shade(body, -18));
+    ctx.fillStyle = bg; roundRect(ctx, X(cx - w / 2 + 1.5), Y(cy - h / 2 + 1), SC(w - 3), SC(h - 1), SC(1.5)); ctx.fill();
+    // зубцы
+    ctx.fillStyle = shade(body, -8);
+    const bn = 4, cw = (w - 6) / (bn * 2 - 1);
+    for (let i = 0; i < bn; i++) { const bx = cx - w / 2 + 2.5 + i * cw * 2; ctx.fillRect(X(bx), Y(cy - h / 2 - 1.4), SC(cw), SC(2.2)); }
+    // ворота-арка
+    ctx.fillStyle = shade(body, -34); roundRect(ctx, X(cx - 3), Y(cy - 1), SC(6), SC(h / 2 + 1), SC(1.4)); ctx.fill();
+    ctx.fillStyle = accent; ctx.globalAlpha = .9; roundRect(ctx, X(cx - 2.1), Y(cy + 0.2), SC(4.2), SC(h / 2 - 0.4), SC(1)); ctx.fill(); ctx.globalAlpha = 1;
+    // флаг по центру
+    ctx.strokeStyle = '#8a7d66'; ctx.lineWidth = Math.max(1, SC(0.5)); ctx.beginPath(); ctx.moveTo(X(cx), Y(cy - h / 2 - 1.5)); ctx.lineTo(X(cx), Y(cy - h / 2 - 7)); ctx.stroke();
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.moveTo(X(cx), Y(cy - h / 2 - 7)); ctx.lineTo(X(cx + 3.6), Y(cy - h / 2 - 5.8)); ctx.lineTo(X(cx), Y(cy - h / 2 - 4.6)); ctx.closePath(); ctx.fill();
+    // вспышка удара
+    if (st.hit > 0) { ctx.fillStyle = 'rgba(255,80,60,.35)'; roundRect(ctx, X(cx - w / 2 + 1.5), Y(cy - h / 2 + 1), SC(w - 3), SC(h - 1), SC(1.5)); ctx.fill(); }
+    ctx.restore();
+    // HP-пилюля (на поле у врага / у нижней кромки у игрока)
+    const by = cy + h / 2 + 3.6;
+    pill(ctx, X, Y, SC, cx, by, Math.ceil(st.hp) + ' / ' + st.max, side === 'p' ? '#34C759' : '#E5423B', st.hp / st.max);
   }
 
   function drawBuilding(ctx, X, Y, SC, b) {
@@ -982,10 +1073,9 @@
       ctx.strokeStyle = '#FFD60A'; ctx.lineWidth = SC(1.2); ctx.beginPath();
       ctx.arc(X(s.x), Y(s.y), SC(w / 2 + 1.5), -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
     } else if (b.def.kind === 'unit') {
-      // таймер спавна (кольцо)
-      const lv = b.def.levels[b.level]; const p = lv.prod ? 1 - b.prodTimer / lv.prod : 0;
-      ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = SC(0.8); ctx.beginPath();
-      ctx.arc(X(s.x), Y(s.y), SC(w / 2 + 1.2), -Math.PI / 2, -Math.PI / 2 + clamp(p, 0, 1) * Math.PI * 2); ctx.stroke();
+      // таймер спавна (пилюля 0:09 над домиком)
+      const left = Math.max(0, Math.ceil(b.prodTimer));
+      tagPill(ctx, X, Y, SC, s.x, s.y - (SLOT_SZ / 2) - 2.6, '0:' + (left < 10 ? '0' + left : left));
     }
   }
 
@@ -1199,7 +1289,7 @@
   </div>
   <div class="ar-m-label">Сложность бота</div>
   <div class="ar-diffs">${diffBtns}</div>
-  <button class="ar-play" data-arm="play">${_icon('flag', 22)} ИГРАТЬ (против бота)</button>
+  <button class="ar-play" data-arm="play">${swordsSvg(26)}<span class="ar-play-t">Играть<small>против бота</small></span></button>
   <div class="ar-m-label">Коллекция рас <span class="ar-coll-n">${unlockedN}/10</span></div>
   <div class="ar-colls">${coll}</div>
   <button class="ar-case" data-arm="case">${_icon('gift', 18)} Кейс · 500 монет</button>
@@ -1253,6 +1343,7 @@
   /* ---------- маленькие SVG для HUD (без эмодзи) ---------- */
   function coinSvg(fill, s) { s = s || 16; return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="10" fill="${fill || '#FFD23F'}"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/></svg>`; }
   function woodSvg(s) { s = s || 16; return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" class="ic"><rect x="4" y="9" width="16" height="6" rx="3" fill="#A9784B"/><rect x="4" y="9" width="16" height="2" fill="#C89A68"/><circle cx="7" cy="12" r="1.4" fill="#7A5230"/></svg>`; }
+  function swordsSvg(s) { s = s || 24; return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" class="ic" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5 14 15"/><path d="M20.5 4.5 10 15"/><path d="M12 13.5 8.5 17l-1.5-1.5L10.5 12"/><path d="M12 13.5 15.5 17l1.5-1.5L13.5 12"/><path d="M5.5 18.5 8 16M18.5 18.5 16 16"/></svg>`; }
 
   /* =====================================================================
      ВХОД + СТИЛИ + ТЕСТ-ХУК
@@ -1360,6 +1451,40 @@
 .ar-coll.lock{opacity:.45}
 .ar-coll-ic{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--c,#555);color:#fff}
 .ar-case{margin:14px 12px 0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border-radius:13px;background:var(--surface-2,#222a35);color:#FFD23F;font-weight:700;font-size:14px;border:1px solid rgba(255,210,63,.3)}
+`);
+
+  /* ---------- «чанки»-глянец кнопок (вид как в референсе) ---------- */
+  addStyle(`
+.ar-play{background:linear-gradient(180deg,#4A93FF,#2E6BE6);border-radius:18px;font-size:19px;gap:12px;text-shadow:0 1px 2px rgba(0,0,0,.28);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 5px 0 #1E4FB0,0 9px 14px rgba(0,0,0,.35)}
+.ar-play:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 1px 0 #1E4FB0,0 3px 8px rgba(0,0,0,.3)}
+.ar-play svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.ar-play-t{display:flex;flex-direction:column;align-items:flex-start;line-height:1.02;font:900 21px var(--display)}
+.ar-play-t small{font-size:12px;font-weight:700;opacity:.92;letter-spacing:.2px}
+.ar-diff{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 0 rgba(0,0,0,.35);border-radius:14px}
+.ar-diff:active{transform:translateY(2px)}
+.ar-diff.on{background:linear-gradient(180deg,#4A93FF,#2E6BE6);border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 0 #1E4FB0}
+.ar-diff.on b,.ar-diff.on small{color:#fff}
+.ar-case{background:linear-gradient(180deg,#FFCE4D,#F0A92E);color:#5a3a00;font-weight:800;border:0;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 4px 0 #C87E1E,0 7px 12px rgba(0,0,0,.3)}
+.ar-case:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 1px 0 #C87E1E}
+.ar-coll{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 3px 0 rgba(0,0,0,.3);border-radius:14px}
+.ar-coll.on{background:linear-gradient(180deg,#2f3b4d,#283240);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 3px 0 #1E4FB0}
+.ar-preview{box-shadow:inset 0 2px 0 rgba(255,255,255,.22),0 7px 18px rgba(0,0,0,.4)}
+.ar-m-change{box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.ar-m-change:active{transform:translateY(2px)}
+/* нижние кнопки матча — цветные, объёмные */
+.ar-act{border-radius:16px;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 4px 0 rgba(0,0,0,.42)}
+.ar-act:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 1px 0 rgba(0,0,0,.42)}
+.ar-build{background:linear-gradient(180deg,#FFC84E,#F0A32E);color:#5a3a00;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 4px 0 #C87E1E}
+.ar-build:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 1px 0 #C87E1E}
+.ar-abil{background:linear-gradient(180deg,#4A93FF,#2E6BE6);color:#fff;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 4px 0 #1E4FB0}
+.ar-abil:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 1px 0 #1E4FB0}
+.ar-blast{background:linear-gradient(180deg,#FF5B52,#E5423B);color:#fff;box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 4px 0 #B32820}
+.ar-blast:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 1px 0 #B32820}
+.ar-blast.used{background:rgba(127,127,127,.3);color:rgba(255,255,255,.5);box-shadow:none}
+/* карточки стройки/способностей — лёгкий объём */
+.ar-bcard,.ar-acard{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 0 rgba(0,0,0,.25)}
+.ar-dbtn.primary{box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 4px 0 #1E4FB0}
+.ar-dbtn.primary:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 1px 0 #1E4FB0}
 `);
 
   /* публичное API */

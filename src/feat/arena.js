@@ -36,7 +36,8 @@
   const FW = 90, FH = 160;
   const ROAD_X = 45, ROAD_HW = 9;
   const CASTLE = { e: { x: 45, y: 13 }, p: { x: 45, y: 147 } };
-  const CASTLE_R = 9;
+  const CASTLE_R = 9;            // игровой радиус достижимости замка (НЕ визуальный размер)
+  const CASTLE_W = 20, CASTLE_H = 16; // визуальный размер замка (field-units)
   const SLOT_SZ = 9;
   const WALL = 3;
   const foe = s => s === 'p' ? 'e' : 'p';
@@ -172,7 +173,8 @@
   function spawnUnit(g, side, udef, x, y, level) {
     if (g.units.filter(u => u.side === side && !u.dead).length >= g.B.unitCap) return null;
     const um = level ? (udef._um || 1) : 1;
-    const lane = (Math.random() * 2 - 1) * (ROAD_HW - 2.5);
+    const spread = g.B.laneSpread != null ? g.B.laneSpread : (ROAD_HW - 2.5);
+    const lane = (Math.random() * 2 - 1) * spread;
     const u = {
       uid: g.uid++, side, def: udef,
       role: udef.role, type: udef.type, special: udef.special || null,
@@ -180,7 +182,7 @@
       hp: udef.hp * um, maxHp: udef.hp * um, dmg: udef.dmg * um,
       speed: udef.speed, atkSpeed: udef.atkSpeed, range: udef.range,
       aoe: udef.aoe || 0, lifesteal: udef.lifesteal || 0,
-      color: udef.color, shape: udef.shape, sz: udef.sz,
+      color: udef.color, shape: udef.shape, sz: udef.sz * (g.B.unitScale || 1),
       phase: 'approach', atkCd: 0,
       summonT: udef.special === 'summon' ? (udef.summonEvery || 6) : 0,
       summonUnit: udef.summonUnit || null,
@@ -369,15 +371,17 @@
         alive.push(u); continue;
       }
 
-      // движение вперёд + очередь (узкая дорога)
+      // движение вперёд + очередь (узкая дорога): интервал и зазор колонны — из конфига
       let ny = u.y + dir * effSpeed(g, u) * dt;
-      const SP = 3 + u.sz * 0.18;
+      const SP = u.sz * (g.B.unitSpacing || 1) + (g.B.unitGap || 0);
       for (const o of g.units) {
         if (o === u || o.dead || o.side !== u.side) continue;
-        if (Math.abs(o.x - u.x) > 4) continue;
+        // блокируют только бойцы в той же «полосе» (пересечение по x)
+        if (Math.abs(o.x - u.x) > (u.sz + o.sz) * 0.5) continue;
+        const gap = (u.sz + o.sz) * 0.5 + (g.B.unitGap || 0);
         const ahead = dir * (o.y - u.y);
-        if (ahead > 0 && ahead < SP + 4) {
-          const maxY = o.y - dir * SP;
+        if (ahead > 0 && ahead < gap + SP) {
+          const maxY = o.y - dir * gap;
           if (dir < 0) { if (ny < maxY) ny = maxY; } else { if (ny > maxY) ny = maxY; }
         }
       }
@@ -841,7 +845,7 @@
 
   function drawCastle(ctx, X, Y, SC, side) {
     const c = CASTLE[side], st = G.castle[side], col = G.race[side].castleColor;
-    const w = 22, h = 18;
+    const w = CASTLE_W, h = CASTLE_H;
     ctx.save();
     if (st.hit > 0) { st.hit -= 0.016; ctx.globalAlpha = 1; }
     // тень
@@ -927,11 +931,13 @@
       if (u.empT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#30D158');
       else if (u.slowT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#5BC0E8');
       else if (u.weakT > G.time) ringHint(ctx, X, Y, SC, u.x, u.y, r, '#B06AE8');
-      // HP
+      // HP (минимальная толщина/ширина в пикселях — читаемо и у мелких бойцов)
       if (u.hp < u.maxHp - 0.5) {
-        const bw = u.sz + 1;
-        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(u.x - bw / 2), Y(u.y - r - 2.2), SC(bw), SC(1));
-        ctx.fillStyle = u.side === 'p' ? '#30D158' : '#FF9F0A'; ctx.fillRect(X(u.x - bw / 2), Y(u.y - r - 2.2), SC(bw * clamp(u.hp / u.maxHp, 0, 1)), SC(1));
+        const bw = Math.max(u.sz + 1, 4.5);
+        const bh = Math.max(2, SC(1));
+        const by = Y(u.y - r - 2.2);
+        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(u.x - bw / 2), by, SC(bw), bh);
+        ctx.fillStyle = u.side === 'p' ? '#30D158' : '#FF9F0A'; ctx.fillRect(X(u.x - bw / 2), by, SC(bw * clamp(u.hp / u.maxHp, 0, 1)), bh);
       }
     }
   }
